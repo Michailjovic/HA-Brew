@@ -193,12 +193,18 @@ If renewal fails or less than 7 days are left, a repair appears in Settings. If 
 - **Catalog**: Samsung: ~200 apps from the [Apps2Samsung catalog](https://github.com/Apps2Samsung/tizen-community-packages); LG: the [webOS Homebrew repository](https://repo.webosbrew.org). Search, categories, root filter, warnings (closed source, Partner certificate …). Downloads are checked against the catalog's SHA-256.
 - **Certificates** (Samsung): certificates per TV, expiry and which apps use them.
 
-### Waking up the TV
+### Waking up the TV (and turning it off again)
 
-A TV in standby does not answer. Under **Settings → Devices & services → HA-Brew → Configure** choose how HA-Brew wakes it before installing:
+A TV in standby does not answer, so by default an update only works while the TV is on. Under **Settings → Devices & services → HA-Brew → Configure** choose how HA-Brew wakes it before installing:
 
-- **Wake-on-LAN**: enter the TV's MAC address. On Samsung also enable *Settings → General → Network → Expert Settings → Power On with Mobile*.
-- **Turn on an entity**: e.g. the TV's `media_player` from [SamsungTV Smart](https://github.com/ollo69/ha-samsungtv-smart) or the LG webOS integration.
+- **Wake-on-LAN**: enter the TV's MAC address.
+  - Samsung: enable *Settings → General → Network → Expert Settings → Power On with Mobile*.
+  - LG: enable *Settings → General → Devices → External Devices → TV On With Mobile → Turn on via Wi-Fi* (names vary by model; it also works over Ethernet).
+- **Turn on an entity**: e.g. the TV's `media_player` from [SamsungTV Smart](https://github.com/ollo69/ha-samsungtv-smart), or a script that sends Wake-on-LAN.
+
+**TV is ready when this entity is on** (optional): some TVs answer HA-Brew a moment before they are really usable. LG in particular is ready only once its LG webOS TV media player turns on (about 30 s). Pick that media player and HA-Brew waits for it after waking the TV. Empty = the media player chosen for turning off or waking.
+
+**Turn the TV off after an update**: switch it on and pick an entity that can turn the TV off, e.g. the `media_player` of the LG webOS TV or SamsungTV Smart integration (empty = the wake-up entity). HA-Brew turns the TV off only if it turned it on itself, 60 seconds after the last install (so several updates in a row run in one go), and never after you launch an app with HA-Brew.
 
 ### Automatic updates
 

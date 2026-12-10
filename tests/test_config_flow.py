@@ -221,4 +221,5 @@ async def test_options_wake(hass: HomeAssistant) -> None:
         "mac": "CC:20:AC:49:71:3D",
         "broadcast_address": "255.255.255.255",
         "wake_timeout": 45,
+        "turn_off_after": False,
     }

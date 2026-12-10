@@ -240,24 +240,32 @@
   "options": {
     "step": {
       "init": {
-        "title": "Probuzení televize",
-        "description": "Jak má HA-Brew zapnout televizi před instalací nebo spuštěním aplikace. Developer Mode musí zůstat zapnutý.",
+        "title": "Probuzení a vypnutí",
+        "description": "Jak HA-Brew zapne televizi před instalací nebo spuštěním aplikace a zda ji po aktualizaci zase vypne. Developer Mode musí zůstat zapnutý.\n\n**Wake-on-LAN** potřebuje MAC adresu televize. Samsung: *Nastavení → Obecné → Síť → Odborná nastavení → Zapnout pomocí mobilního zařízení*. LG: *Nastavení → Obecné → Zařízení → Externí zařízení → Zapnutí TV mobilním zařízením → Zapnout přes Wi-Fi* (názvy se podle modelu liší).",
         "data": {
           "wake_method": "Způsob probuzení",
           "mac": "MAC adresa (Wake-on-LAN)",
           "broadcast_address": "Broadcast adresa",
           "wake_entity": "Entita, která se zapne",
-          "wake_timeout": "Čekat na televizi (sekundy)"
+          "wake_timeout": "Čekat na televizi (sekundy)",
+          "ready_entity": "Televize je připravená, když je zapnutá entita",
+          "turn_off_after": "Po aktualizaci televizi vypnout",
+          "turn_off_entity": "Entita pro vypnutí"
         },
         "data_description": {
           "wake_entity": "Například media player z integrace Samsung TV Smart (samsungtv_smart) nebo LG webOS TV (webostv).",
-          "broadcast_address": "Prázdné = 255.255.255.255."
+          "broadcast_address": "Prázdné = 255.255.255.255.",
+          "turn_off_after": "HA-Brew televizi vypne jen tehdy, když ji sám zapnul, 60 sekund po poslední instalaci a nikdy po spuštění aplikace.",
+          "turn_off_entity": "Přehrávač nebo spínač, který umí televizi vypnout, např. přehrávač LG webOS TV (webostv) nebo Samsung TV Smart. Prázdné = entita pro probuzení.",
+          "ready_entity": "Nepovinné. Po probuzení HA-Brew počká, až bude tato entita zapnutá (např. přehrávač LG webOS TV) a televize odpoví. Prázdné = přehrávač zvolený níže nebo pro probuzení."
         }
       }
     },
     "error": {
       "invalid_mac": "Neplatná MAC adresa.",
-      "entity_required": "Vyber entitu."
+      "entity_required": "Vyber entitu.",
+      "turn_off_needs_wake": "Vypnutí funguje jen spolu s nastaveným probuzením.",
+      "turn_off_entity_required": "Vyberte přehrávač, spínač nebo ovladač, který umí televizi vypnout."
     }
   },
   "issues": {

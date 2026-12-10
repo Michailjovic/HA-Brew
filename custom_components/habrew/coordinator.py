@@ -14,10 +14,11 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import CONF_HOST
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
@@ -33,9 +34,12 @@ from .const import (
     CONF_MAC,
     CONF_PASSPHRASE,
     CONF_PRERELEASES,
+    CONF_READY_ENTITY,
     CONF_REPO,
     CONF_SOURCE,
     CONF_SSH_KEY,
+    CONF_TURN_OFF,
+    CONF_TURN_OFF_ENTITY,
     CONF_WAKE_ENTITY,
     CONF_WAKE_METHOD,
     CONF_WAKE_TIMEOUT,
@@ -45,9 +49,13 @@ from .const import (
     DOMAIN,
     PLATFORM_TIZEN,
     PLATFORM_WEBOS,
+    READY_DOMAINS,
+    READY_STATES,
     SOURCE_CATALOG,
     STORAGE_VERSION,
     SUBENTRY_APP,
+    TURN_OFF_DELAY,
+    TURN_OFF_DOMAINS,
     TV_TIMEOUT,
     UPDATE_INTERVAL,
     USER_AGENT,
@@ -180,6 +188,8 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
         self.tv_lock = asyncio.Lock()
         self.progress: dict[str, int] = {}  # subentry id -> percent while installing
         self.data = HabrewData()
+        self._woken_by_us = False  # HA-Brew turned the TV on for an install; turn it off afterwards
+        self._turn_off_cancel: CALLBACK_TYPE | None = None
         self.active_apps: Any = None  # ActiveAppCoordinator (Samsung only), set in async_setup_entry
 
     # ------------------------------------------------------------------ helpers
@@ -284,6 +294,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
 
     async def async_flush(self) -> None:
         """Write pending state now (the entry reloads whenever an app is added or removed)."""
+        self._cancel_turn_off()
         await self._store.async_save(self._payload())
 
     # ------------------------------------------------------------------ polling
@@ -517,10 +528,29 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
             else:
                 await self.hass.services.async_call("homeassistant", "turn_on", {"entity_id": entity_id}, blocking=True)
 
-    async def async_ensure_awake(self) -> None:
-        """Make sure the TV answers sdb, waking it up first if configured."""
+    @property
+    def ready_entity(self) -> str | None:
+        """Entity whose "on" state tells that the TV finished booting (explicit, else a media player we use)."""
+        opts = self.config_entry.options
+        candidates = [opts.get(CONF_READY_ENTITY), opts.get(CONF_TURN_OFF_ENTITY)]
+        if self.wake_method == WAKE_ENTITY:
+            candidates.append(opts.get(CONF_WAKE_ENTITY))
+        explicit = candidates[0]
+        if explicit and explicit.split(".", 1)[0] in READY_DOMAINS:
+            return explicit
+        return next((e for e in candidates[1:] if e and e.startswith("media_player.")), None)
+
+    def _ready_entity_on(self) -> bool:
+        entity_id = self.ready_entity
+        if entity_id is None:
+            return True
+        state = self.hass.states.get(entity_id)
+        return state is not None and state.state in READY_STATES
+
+    async def async_ensure_awake(self) -> bool:
+        """Make sure the TV answers, waking it up first if configured. True if HA-Brew had to wake it."""
         if await self._probe():
-            return
+            return False
         if self.wake_method == WAKE_NONE:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
@@ -535,15 +565,72 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
         resent = False
         while loop.time() - start < timeout:
             await asyncio.sleep(WAKE_POLL)
-            if await self._probe():
+            # the TV is ready once its media player reports "on" (if one is known) and it answers us
+            if self._ready_entity_on() and await self._probe():
                 await asyncio.sleep(WAKE_SETTLE)  # sdbd answers a moment before the app manager is ready
-                return
+                return True
             if not resent and loop.time() - start > timeout / 2:
                 await self.async_wake()  # a second attempt helps TVs in deep standby
                 resent = True
+        if await self._probe():  # answers, but the ready entity never turned on: go ahead anyway
+            _LOGGER.warning("%s answers but %s did not turn on; continuing", self.config_entry.title, self.ready_entity)
+            return True
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="wake_failed")
 
+    # ------------------------------------------------------------------ turn off after updates
+
+    @property
+    def turn_off_entity(self) -> str | None:
+        """Entity used to turn the TV off after an update HA-Brew woke it for (None = feature off)."""
+        opts = self.config_entry.options
+        if not opts.get(CONF_TURN_OFF):
+            return None
+        entity_id = opts.get(CONF_TURN_OFF_ENTITY)
+        if not entity_id and self.wake_method == WAKE_ENTITY:
+            entity_id = opts.get(CONF_WAKE_ENTITY)
+        if not entity_id or entity_id.split(".", 1)[0] not in TURN_OFF_DOMAINS:
+            return None
+        return entity_id
+
+    async def _async_awake_for_work(self) -> None:
+        """Wake the TV for an install/uninstall; remember it so it can be turned off afterwards."""
+        self._cancel_turn_off()  # another job follows: keep the TV on
+        if await self.async_ensure_awake():
+            self._woken_by_us = True
+
+    def _cancel_turn_off(self) -> None:
+        if self._turn_off_cancel is not None:
+            self._turn_off_cancel()
+            self._turn_off_cancel = None
+
+    def _schedule_turn_off(self) -> None:
+        """Turn the TV off a while after the last job, but only if HA-Brew turned it on."""
+        if self.turn_off_entity is None:
+            self._woken_by_us = False
+        if not self._woken_by_us:
+            return
+        self._cancel_turn_off()
+        self._turn_off_cancel = async_call_later(self.hass, TURN_OFF_DELAY, self._async_turn_off)
+
+    async def _async_turn_off(self, _now: Any) -> None:
+        self._turn_off_cancel = None
+        if self.progress:  # an install is still running
+            self._schedule_turn_off()
+            return
+        entity_id = self.turn_off_entity
+        self._woken_by_us = False
+        if entity_id is None:
+            return
+        _LOGGER.debug("Turning %s off again via %s", self.config_entry.title, entity_id)
+        try:
+            await self.hass.services.async_call("homeassistant", "turn_off", {"entity_id": entity_id}, blocking=True)
+        except HomeAssistantError as err:
+            _LOGGER.warning("Could not turn %s off via %s: %s", self.config_entry.title, entity_id, err)
+
     async def async_launch(self, app_id: str) -> None:
+        # the user wants to watch something: never turn the TV off behind their back
+        self._cancel_turn_off()
+        self._woken_by_us = False
         await self.async_ensure_awake()
         try:
             async with self.tv_lock:
@@ -600,10 +687,11 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
 
         report(1)
         try:
-            await self.async_ensure_awake()
+            await self._async_awake_for_work()
             await self._install(subentry_id, release, cert_subentry, report)
         finally:
             self._set_progress(subentry_id, None)
+            self._schedule_turn_off()
         await self.async_refresh_tv()
         if app := self.installed_app(subentry_id):
             self.installed_releases[subentry_id] = {"url": release.url, "tv_version": app.version}
@@ -612,7 +700,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
 
     async def async_uninstall(self, app_id: str) -> None:
         """Remove an app from the TV (and check that it is gone)."""
-        await self.async_ensure_awake()
+        await self._async_awake_for_work()
         try:
             async with self.tv_lock:
                 await self.device.uninstall(app_id)
@@ -636,6 +724,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
                 translation_placeholders={"error": str(err)},
             ) from err
         finally:
+            self._schedule_turn_off()
             await self.async_refresh_tv()
         for sid in [sid for sid in self.installed_releases if self.installed_app(sid) is None]:
             self.installed_releases.pop(sid)

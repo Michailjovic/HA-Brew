@@ -179,7 +179,13 @@ A TV in standby does not answer. On the integration page choose **Configure** an
 - **Wake-on-LAN**: enter the MAC address of the TV (router or TV menu *About this TV*). Samsung: also switch on *Settings → General → Network → Expert Settings → Power On with Mobile*.
 - **Turn on an entity**: the `media_player` of the TV from another integration (Samsung Smart TV, SamsungTV Smart, LG webOS TV). HA-Brew calls *turn on* on it.
 
+LG: for Wake-on-LAN enable *Settings → General → Devices → External Devices → TV On With Mobile → Turn on via Wi-Fi* (names vary by model; it also works over Ethernet). The LG webOS TV integration cannot turn the TV on by itself, so use Wake-on-LAN for LG.
+
 HA-Brew then waits up to 60 seconds for the TV.
+
+**TV is ready when this entity is on** (optional): some TVs answer HA-Brew a moment before they are really usable. LG is ready only once its LG webOS TV media player turns on (about 30 s). Pick it and HA-Brew waits for it after waking the TV. Empty = the media player chosen for turning off or waking.
+
+**Turn the TV off after an update**: tick it and pick an entity that can turn the TV off, typically the `media_player` of the LG webOS TV or SamsungTV Smart integration (empty = the wake-up entity). HA-Brew turns the TV off only if it turned it on itself, 60 seconds after the last install so several updates run in one go. It never turns it off after you launch an app with HA-Brew.
 
 ---
 

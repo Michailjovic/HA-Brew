@@ -66,10 +66,13 @@ from .const import (
     CONF_PRERELEASES,
     CONF_PRESET,
     CONF_PRIVILEGE,
+    CONF_READY_ENTITY,
     CONF_REPO,
     CONF_SERIAL,
     CONF_SOURCE,
     CONF_SSH_KEY,
+    CONF_TURN_OFF,
+    CONF_TURN_OFF_ENTITY,
     CONF_WAKE_ENTITY,
     CONF_WAKE_METHOD,
     CONF_WAKE_TIMEOUT,
@@ -78,9 +81,11 @@ from .const import (
     PLATFORM_TIZEN,
     PLATFORM_WEBOS,
     PRESET_CUSTOM,
+    READY_DOMAINS,
     SOURCE_GITHUB,
     SUBENTRY_APP,
     SUBENTRY_CERTIFICATE,
+    TURN_OFF_DOMAINS,
     USER_AGENT,
     WAKE_ENTITY,
     WAKE_NONE,
@@ -263,7 +268,7 @@ class HabrewConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class HabrewOptionsFlow(OptionsFlow):
-    """How to wake the TV before installing or launching apps."""
+    """How to wake the TV before installing or launching apps, and whether to turn it off afterwards."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
@@ -283,6 +288,18 @@ class HabrewOptionsFlow(OptionsFlow):
                 if not user_input.get(CONF_WAKE_ENTITY):
                     errors[CONF_WAKE_ENTITY] = "entity_required"
                 data[CONF_WAKE_ENTITY] = user_input.get(CONF_WAKE_ENTITY)
+            if ready := user_input.get(CONF_READY_ENTITY):
+                data[CONF_READY_ENTITY] = ready
+            data[CONF_TURN_OFF] = bool(user_input.get(CONF_TURN_OFF))
+            if off_entity := user_input.get(CONF_TURN_OFF_ENTITY):
+                data[CONF_TURN_OFF_ENTITY] = off_entity
+            if data[CONF_TURN_OFF]:
+                fallback = data.get(CONF_WAKE_ENTITY) if method == WAKE_ENTITY else None
+                target = off_entity or fallback
+                if method == WAKE_NONE:
+                    errors[CONF_TURN_OFF] = "turn_off_needs_wake"
+                elif not target or target.split(".", 1)[0] not in TURN_OFF_DOMAINS:
+                    errors[CONF_TURN_OFF_ENTITY] = "turn_off_entity_required"
             if not errors:
                 return self.async_create_entry(data=data)
 
@@ -310,6 +327,9 @@ class HabrewOptionsFlow(OptionsFlow):
                         mode=NumberSelectorMode.BOX,
                     )
                 ),
+                vol.Optional(CONF_READY_ENTITY): EntitySelector(EntitySelectorConfig(domain=list(READY_DOMAINS))),
+                vol.Required(CONF_TURN_OFF, default=False): BooleanSelector(),
+                vol.Optional(CONF_TURN_OFF_ENTITY): EntitySelector(EntitySelectorConfig(domain=list(TURN_OFF_DOMAINS))),
             }
         )
         return self.async_show_form(

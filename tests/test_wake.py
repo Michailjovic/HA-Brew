@@ -126,3 +126,53 @@ async def test_wake_entity_fails(hass: HomeAssistant, tv, hass_ws_client, sdbd) 
     assert res["error"]["code"] == "wake_failed"
     assert len(calls) == 2  # first attempt + one resend
     assert calls[0].data["entity_id"] == "media_player.m70"
+
+
+async def test_wake_waits_for_ready_entity(hass: HomeAssistant, tv, hass_ws_client, sdbd) -> None:  # noqa: F811
+    """LG: SSH may answer before the TV is usable; wait until its media player is on."""
+    import asyncio
+
+    entry, _ = tv
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            "wake_method": "wol",
+            "mac": "CC:20:AC:49:71:3D",
+            "wake_timeout": 10,
+            "ready_entity": "media_player.lg",
+        },
+    )
+    await hass.async_block_till_done()
+    hass.states.async_set("media_player.lg", "off")
+    sdbd.awake = False
+
+    def magic(mac, broadcast="255.255.255.255", port=9):
+        sdbd.awake = True  # answers at once, but the media player is still off
+
+    async def media_player_on_later() -> None:
+        await asyncio.sleep(0.3)
+        assert sdbd.launched == []  # not launched while the TV was booting
+        hass.states.async_set("media_player.lg", "on")
+
+    client = await hass_ws_client(hass)
+    with patch("custom_components.habrew.coordinator.send_magic_packet", magic):
+        task = hass.async_create_task(media_player_on_later())
+        res = await _ws(
+            client,
+            {"type": "habrew/app/launch", "entry_id": entry.entry_id, "app_id": "NuvioTV001.NuvioTV"},
+        )
+        await task
+    assert res["success"], res
+    assert sdbd.launched == ["NuvioTV001.NuvioTV"]
+
+
+async def test_ready_entity_fallback(hass: HomeAssistant, tv) -> None:  # noqa: F811
+    entry, _ = tv
+    hass.config_entries.async_update_entry(
+        entry, options={"wake_method": "wol", "mac": "CC:20:AC:49:71:3D", "turn_off_entity": "media_player.lg"}
+    )
+    await hass.async_block_till_done()
+    assert entry.runtime_data.ready_entity == "media_player.lg"
+    hass.config_entries.async_update_entry(entry, options={"wake_method": "wol", "turn_off_entity": "switch.plug"})
+    await hass.async_block_till_done()
+    assert entry.runtime_data.ready_entity is None

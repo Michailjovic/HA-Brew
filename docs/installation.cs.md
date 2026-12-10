@@ -179,7 +179,13 @@ Televize v pohotovostním režimu neodpovídá. Na stránce integrace dejte **Ko
 - **Wake-on-LAN**: zadejte MAC adresu televize (router nebo menu televize *O televizi*). Samsung: zapněte i *Nastavení → Obecné → Síť → Nastavení pro odborníky → Zapnutí pomocí mobilu*.
 - **Zapnout entitu**: `media_player` televize z jiné integrace (Samsung Smart TV, SamsungTV Smart, LG webOS TV). HA-Brew na ní zavolá *zapnout*.
 
+LG: pro Wake-on-LAN zapněte *Nastavení → Obecné → Zařízení → Externí zařízení → Zapnutí TV mobilním zařízením → Zapnout přes Wi-Fi* (názvy se podle modelu liší, funguje to i přes kabel). Integrace LG webOS TV sama televizi zapnout neumí, proto u LG použijte Wake-on-LAN.
+
 HA-Brew pak na televizi čeká až 60 sekund.
+
+**Televize je připravená, když je zapnutá entita** (nepovinné): některé televize odpovídají HA-Brew o chvíli dřív, než jsou opravdu použitelné. LG je připravená až ve chvíli, kdy naběhne její přehrávač z integrace LG webOS TV (asi 30 s). Vyberte ho a HA-Brew na něj po probuzení počká. Prázdné = přehrávač zvolený pro vypnutí nebo probuzení.
+
+**Po aktualizaci televizi vypnout**: zaškrtněte a vyberte entitu, která umí televizi vypnout, typicky `media_player` z integrace LG webOS TV nebo SamsungTV Smart (prázdné = entita pro probuzení). HA-Brew televizi vypne jen tehdy, když ji sám zapnul, a to 60 sekund po poslední instalaci, aby se víc aktualizací za sebou udělalo najednou. Po spuštění aplikace přes HA-Brew ji nevypne nikdy.
 
 ---
 

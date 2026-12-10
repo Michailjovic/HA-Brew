@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-10
+
+### Added
+- Option *Turn the TV off after an update*: when HA-Brew had to wake the TV for an install or uninstall, it turns it off again through a chosen entity (e.g. the LG webOS TV or SamsungTV Smart media player) 60 seconds after the last job. Never after launching an app, never if the TV was already on.
+- Option *TV is ready when this entity is on*: after waking, wait until e.g. the LG webOS TV media player is on (and the TV answers) before installing. Defaults to the media player used for turning off / waking.
+- Wake-up options: hints where to enable Wake-on-LAN on Samsung and LG.
+
 ## [0.5.0] - 2026-11-20
 
 ### Added
