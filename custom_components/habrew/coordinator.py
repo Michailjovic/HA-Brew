@@ -603,6 +603,16 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
             self._turn_off_cancel()
             self._turn_off_cancel = None
 
+    def _finish_job(self, ok: bool) -> None:
+        """After an install/uninstall: plan the turn-off if it was confirmed, otherwise leave the TV on."""
+        if ok:
+            self._schedule_turn_off()
+            return
+        if self._woken_by_us and self.turn_off_entity is not None:
+            _LOGGER.warning("%s stays on: the update could not be confirmed", self.config_entry.title)
+        self._cancel_turn_off()
+        self._woken_by_us = False
+
     def _schedule_turn_off(self) -> None:
         """Turn the TV off a while after the last job, but only if HA-Brew turned it on."""
         if self.turn_off_entity is None:
@@ -689,18 +699,30 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
         try:
             await self._async_awake_for_work()
             await self._install(subentry_id, release, cert_subentry, report)
+        except BaseException:
+            self._finish_job(ok=False)
+            raise
         finally:
             self._set_progress(subentry_id, None)
-            self._schedule_turn_off()
         await self.async_refresh_tv()
         if app := self.installed_app(subentry_id):
             self.installed_releases[subentry_id] = {"url": release.url, "tv_version": app.version}
             self._save()
             self.async_update_listeners()
+        # turn the TV off only once the TV really reports the new version
+        self._finish_job(ok=app is not None and app.version == self.latest_version(subentry_id))
 
     async def async_uninstall(self, app_id: str) -> None:
         """Remove an app from the TV (and check that it is gone)."""
-        await self._async_awake_for_work()
+        try:
+            await self._async_awake_for_work()
+            await self._uninstall(app_id)
+        except BaseException:
+            self._finish_job(ok=False)
+            raise
+        self._finish_job(ok=True)
+
+    async def _uninstall(self, app_id: str) -> None:
         try:
             async with self.tv_lock:
                 await self.device.uninstall(app_id)
@@ -724,7 +746,6 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
                 translation_placeholders={"error": str(err)},
             ) from err
         finally:
-            self._schedule_turn_off()
             await self.async_refresh_tv()
         for sid in [sid for sid in self.installed_releases if self.installed_app(sid) is None]:
             self.installed_releases.pop(sid)

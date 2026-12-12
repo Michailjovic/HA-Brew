@@ -204,7 +204,13 @@ A TV in standby does not answer, so by default an update only works while the TV
 
 **TV is ready when this entity is on** (optional): some TVs answer HA-Brew a moment before they are really usable. LG in particular is ready only once its LG webOS TV media player turns on (about 30 s). Pick that media player and HA-Brew waits for it after waking the TV. Empty = the media player chosen for turning off or waking.
 
-**Turn the TV off after an update**: switch it on and pick an entity that can turn the TV off, e.g. the `media_player` of the LG webOS TV or SamsungTV Smart integration (empty = the wake-up entity). HA-Brew turns the TV off only if it turned it on itself, 60 seconds after the last install (so several updates in a row run in one go), and never after you launch an app with HA-Brew.
+**Turn the TV off after an update**: switch it on and pick an entity that can turn the TV off, e.g. the `media_player` of the LG webOS TV or SamsungTV Smart integration (empty = the wake-up entity). HA-Brew turns the TV off only if:
+
+1. it had to turn the TV on itself (a TV you switched on stays on),
+2. the TV then reports the new version, i.e. installed version = latest version (if an update fails, the TV stays on so you notice),
+3. no other install follows within 30 seconds (several updates in a row run in one go).
+
+It never turns the TV off after you launch an app with HA-Brew. Use the TV's real power entity: for LG the `media_player` of the **LG webOS TV** integration (e.g. `media_player.lg_webos_tv_…`), not a YouTube or Cast player; HA-Brew refuses players that cannot turn off.
 
 ### Automatic updates
 

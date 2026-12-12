@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Final
 
 DOMAIN: Final = "habrew"
-VERSION: Final = "0.6.0"
+VERSION: Final = "0.6.1"
 USER_AGENT: Final = f"HA-Brew/{VERSION}"
 
 PLATFORM_TIZEN: Final = "tizen"
@@ -69,7 +69,7 @@ READY_STATES: Final = ("on", "idle", "playing", "paused", "buffering")
 CONF_TURN_OFF: Final = "turn_off_after"
 CONF_TURN_OFF_ENTITY: Final = "turn_off_entity"
 TURN_OFF_DOMAINS: Final = ("media_player", "switch", "remote")
-TURN_OFF_DELAY: Final = 60  # seconds after the last install before the TV is turned off again
+TURN_OFF_DELAY: Final = 30  # seconds after the last confirmed install before the TV is turned off again
 
 UPDATE_INTERVAL: Final = timedelta(minutes=30)
 TV_TIMEOUT: Final = 6

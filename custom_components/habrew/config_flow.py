@@ -12,6 +12,7 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant.components.file_upload import process_uploaded_file
+from homeassistant.components.media_player import MediaPlayerEntityFeature
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
@@ -267,6 +268,15 @@ class HabrewConfigFlow(ConfigFlow, domain=DOMAIN):
         }
 
 
+def _can_turn_off(hass: HomeAssistant, entity_id: str) -> bool:
+    """False for a media player that says it cannot turn off (e.g. a YouTube or cast session player)."""
+    state = hass.states.get(entity_id)
+    if state is None or not entity_id.startswith("media_player."):
+        return True
+    features = state.attributes.get("supported_features")
+    return features is None or bool(int(features) & MediaPlayerEntityFeature.TURN_OFF)
+
+
 class HabrewOptionsFlow(OptionsFlow):
     """How to wake the TV before installing or launching apps, and whether to turn it off afterwards."""
 
@@ -300,6 +310,8 @@ class HabrewOptionsFlow(OptionsFlow):
                     errors[CONF_TURN_OFF] = "turn_off_needs_wake"
                 elif not target or target.split(".", 1)[0] not in TURN_OFF_DOMAINS:
                     errors[CONF_TURN_OFF_ENTITY] = "turn_off_entity_required"
+                elif not _can_turn_off(self.hass, target):
+                    errors[CONF_TURN_OFF_ENTITY] = "entity_cannot_turn_off"
             if not errors:
                 return self.async_create_entry(data=data)
 

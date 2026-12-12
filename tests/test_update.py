@@ -339,6 +339,7 @@ def turn_off_calls(hass: HomeAssistant):
 
 
 async def _enable_turn_off(hass: HomeAssistant, entry) -> None:
+    hass.states.async_set("media_player.m70", "off", {"supported_features": 256})
     hass.config_entries.async_update_entry(
         entry,
         options={
@@ -442,3 +443,47 @@ async def test_options_turn_off_validation(hass: HomeAssistant, setup) -> None:
     assert entry.options["turn_off_after"] is True
     await hass.async_block_till_done()  # the entry reloads with the new options
     assert entry.runtime_data.turn_off_entity == "media_player.m70"
+
+
+async def test_failed_update_keeps_tv_on(hass: HomeAssistant, setup, sdbd, turn_off_calls) -> None:
+    from datetime import timedelta
+
+    from homeassistant.exceptions import HomeAssistantError
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    entry, _ = setup
+    await _enable_turn_off(hass, entry)
+    sdbd.awake = False
+
+    def magic(mac, broadcast="255.255.255.255", port=9):
+        sdbd.awake = True
+
+    with (
+        patch("custom_components.habrew.coordinator.WAKE_POLL", 0.05),
+        patch("custom_components.habrew.coordinator.WAKE_SETTLE", 0),
+        patch("custom_components.habrew.coordinator.send_magic_packet", magic),
+        patch("custom_components.habrew.coordinator.HabrewCoordinator._install", side_effect=HomeAssistantError("x")),
+        pytest.raises(HomeAssistantError),
+    ):
+        await hass.services.async_call("update", "install", {"entity_id": "update.m70_nuvio_tv"}, blocking=True)
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=61))
+    await hass.async_block_till_done()
+    assert turn_off_calls == []
+
+
+async def test_options_reject_player_without_turn_off(hass: HomeAssistant, setup) -> None:
+    entry, _ = setup
+    hass.states.async_set("media_player.youtube", "off", {"supported_features": 2114099 & ~256})
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            "wake_method": "wol",
+            "mac": "cc20ac49713d",
+            "wake_timeout": 60,
+            "turn_off_after": True,
+            "turn_off_entity": "media_player.youtube",
+        },
+    )
+    assert result["errors"] == {"turn_off_entity": "entity_cannot_turn_off"}

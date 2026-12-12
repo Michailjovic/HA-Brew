@@ -255,8 +255,8 @@
         "data_description": {
           "wake_entity": "Například media player z integrace Samsung TV Smart (samsungtv_smart) nebo LG webOS TV (webostv).",
           "broadcast_address": "Prázdné = 255.255.255.255.",
-          "turn_off_after": "HA-Brew televizi vypne jen tehdy, když ji sám zapnul, 60 sekund po poslední instalaci a nikdy po spuštění aplikace.",
-          "turn_off_entity": "Přehrávač nebo spínač, který umí televizi vypnout, např. přehrávač LG webOS TV (webostv) nebo Samsung TV Smart. Prázdné = entita pro probuzení.",
+          "turn_off_after": "HA-Brew televizi vypne jen tehdy, když ji sám zapnul a televize pak hlásí novou verzi, a to 30 sekund po poslední instalaci. Když se aktualizace nepovede, televize zůstane zapnutá. Po spuštění aplikace nikdy.",
+          "turn_off_entity": "Přehrávač, který umí televizi vypnout, např. z integrace LG webOS TV (webostv) nebo Samsung TV Smart, ne přehrávač YouTube nebo Cast. Prázdné = entita pro probuzení.",
           "ready_entity": "Nepovinné. Po probuzení HA-Brew počká, až bude tato entita zapnutá (např. přehrávač LG webOS TV) a televize odpoví. Prázdné = přehrávač zvolený níže nebo pro probuzení."
         }
       }
@@ -265,7 +265,8 @@
       "invalid_mac": "Neplatná MAC adresa.",
       "entity_required": "Vyber entitu.",
       "turn_off_needs_wake": "Vypnutí funguje jen spolu s nastaveným probuzením.",
-      "turn_off_entity_required": "Vyberte přehrávač, spínač nebo ovladač, který umí televizi vypnout."
+      "turn_off_entity_required": "Vyberte přehrávač, spínač nebo ovladač, který umí televizi vypnout.",
+      "entity_cannot_turn_off": "Tento přehrávač neumí televizi vypnout. U LG použijte přehrávač z integrace LG webOS TV."
     }
   },
   "issues": {

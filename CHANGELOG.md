@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.1] - 2026-12-12
+
+### Changed
+- Turning the TV off after an update now waits until the TV reports the new version (installed = latest). A failed or unconfirmed update leaves the TV on. Delay after the last install shortened to 30 s.
+
+### Fixed
+- The wake-up options refuse a media player that cannot turn off (e.g. a YouTube or Cast session player); it was accepted before and turning off silently failed.
+
 ## [0.6.0] - 2026-12-10
 
 ### Added
