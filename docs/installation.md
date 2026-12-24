@@ -107,6 +107,7 @@ Either in the **HA-Brew panel** (sidebar):
 
 - **TVs** tab → **Other apps on the TV**: apps that are already installed. **Take over** adds one if it is in the catalog or a known app (Nuvio TV).
 - **Catalog** tab: about 200 community apps. **Add to TV** → choose the TV and the certificate → optionally *Install right away*.
+- Some apps (Haven, Immich TV, UniFi Cameras …) need **settings**: a server address, API key or token. The form asks for them, and HA-Brew writes them into the package before every install. The values stay in Home Assistant.
 - **Add from GitHub** on the TV card: any repository with `.wgt` files in its releases.
 
 Or on the integration page: **Add app** → preset (Nuvio TV) or GitHub repository → certificate.
@@ -151,6 +152,7 @@ HA-Brew downloads the Developer Mode key once and checks it. You can switch **Ke
 
 - **HA-Brew panel → TVs**: apps installed through Homebrew Channel are listed under *Other apps on the TV*. **Take over** adds them. Nuvio TV and YouTube AdFree are set up with one click. Updates install over the existing app and keep its data.
 - **Catalog** tab → **LG**: the [webOS Homebrew repository](https://repo.webosbrew.org). Apps marked *needs root* do not work on a TV without root.
+- **Additional repositories**: on the integration page choose **Configure** for the LG TV and add the address of an `apps.json` in Homebrew Channel format. Add only repositories you trust.
 - **Add from GitHub**: any repository with `.ipk` files in its releases.
 - On the integration page: **Add app** → Nuvio TV, YouTube AdFree or GitHub.
 
@@ -168,9 +170,16 @@ LG ends the Developer Mode session after 1000 hours, and the TV then **removes e
 
 - Each app has an entity `update.<tv>_<app>`. New versions show up under **Settings → Updates** together with your other Home Assistant updates. **Install** updates the app.
 - The HA-Brew panel shows all apps with the installed and the available version, and lets you install, launch (▶) and remove them.
+- The **pencil** next to an app changes its certificate, repository, settings or **version**: keep a chosen GitHub release, or go back to the previously installed package. A changed certificate or setting takes effect after installing the app again.
+- **Update all** and **Restore missing apps** (e.g. after LG Developer Mode expired) install several apps one after another.
+- Click the available version to see what is new.
 - Removing an app (🗑) offers **Only stop managing** (the app stays on the TV) or **Uninstall from TV**.
 - Each app has a button `button.<tv>_launch_<app>` that starts it on the TV, handy in automations (e.g. "start the launcher when the TV turns on"). It wakes the TV first if a wake-up method is set.
 - Samsung TVs have `sensor.<tv>_active_app`: the name of the HA-Brew app on screen, **Other app** (Samsung Home, Netflix, HDMI …) or **Off** when the TV does not answer. The attribute `running` lists HA-Brew apps running in the background. On LG the built-in LG webOS integration already shows the current app (media player source).
+
+### Dashboard card
+
+Add the card **HA-Brew: TV apps** (`custom:ha-brew-card`) to a dashboard. It shows the apps of one or all TVs, starts them with a tap and installs updates. No dashboard resource is needed, and it works for users who are not administrators.
 
 ### Turning the TV on for updates
 
@@ -199,6 +208,8 @@ HA-Brew then waits up to 60 seconds for the TV.
 | Creating a certificate: too many requests | Samsung limits how often certificates can be issued. Try again in an hour. |
 | Creating a certificate: the dialog keeps waiting | The command must run on a computer in the same network as Home Assistant, and you must finish the sign-in in the browser it opened. Windows: if the window closed at once, port 4794 is busy (Tizen Studio). |
 | This package needs Tizen X or newer | The app does not support your TV's Tizen version. |
+| The app needs its settings first | Press the pencil next to the app and fill in the settings (server address, key …). |
+| The TV does not report the new version | The TV accepted the package but kept the old version. Try again; if it repeats, uninstall the app and install it again. |
 | TV not reachable | TV off and no wake-up method set, Developer Mode off, or (Samsung) the Host PC IP was changed. |
 | The TV did not remove the app | Some Samsung TVs from 2021 on ignore uninstall commands. Remove the app on the TV: *Apps* → select it → *Delete*. |
 | Developer Mode notice in Repairs (LG) | Turn the TV on, open Developer Mode and press *Extend*, or press **Extend Developer Mode** in Home Assistant. If Dev Mode is off, sign in again and switch it on. |

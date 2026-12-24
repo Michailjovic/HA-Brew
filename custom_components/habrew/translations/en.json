@@ -235,6 +235,18 @@
     },
     "platform_too_old": {
       "message": "This package needs {os} {required} or newer; the TV runs {os} {current}."
+    },
+    "settings_missing": {
+      "message": "{app} needs its settings first. Open HA-Brew in the sidebar and press the pencil next to the app."
+    },
+    "settings_failed": {
+      "message": "The settings could not be written into the package: {error}"
+    },
+    "install_unconfirmed": {
+      "message": "The TV accepted the package but does not report the new version (expected {expected}, TV reports {reported}). Try again; if it repeats, uninstall the app and install it again."
+    },
+    "version_unavailable": {
+      "message": "This version is no longer stored in Home Assistant."
     }
   },
   "options": {
@@ -250,14 +262,16 @@
           "wake_timeout": "Wait for the TV (seconds)",
           "ready_entity": "TV is ready when this entity is on",
           "turn_off_after": "Turn the TV off after an update",
-          "turn_off_entity": "Entity to turn off"
+          "turn_off_entity": "Entity to turn off",
+          "extra_repos": "Additional repositories"
         },
         "data_description": {
           "wake_entity": "For example the media player of Samsung TV Smart (samsungtv_smart) or LG webOS TV (webostv).",
           "broadcast_address": "Leave empty for 255.255.255.255.",
           "turn_off_after": "HA-Brew turns the TV off only if it turned it on itself and the TV then reports the new version, 30 seconds after the last install. If an update fails, the TV stays on. Never after launching an app.",
           "turn_off_entity": "A media player that can turn the TV off, e.g. the LG webOS TV (webostv) or Samsung TV Smart media player, not a YouTube or Cast player. Empty = the wake-up entity.",
-          "ready_entity": "Optional. After waking, HA-Brew waits until this entity is on (e.g. the LG webOS TV media player) and the TV answers. Empty = the media player chosen below or for wake-up."
+          "ready_entity": "Optional. After waking, HA-Brew waits until this entity is on (e.g. the LG webOS TV media player) and the TV answers. Empty = the media player chosen below or for wake-up.",
+          "extra_repos": "LG only. Addresses of other Homebrew Channel repositories (apps.json). Their apps appear in the catalog. Add only repositories you trust: their packages run on your TV."
         }
       }
     },
@@ -266,13 +280,24 @@
       "entity_required": "Select an entity.",
       "turn_off_needs_wake": "Turning off works only together with a wake-up method.",
       "turn_off_entity_required": "Select a media player, switch or remote that can turn the TV off.",
-      "entity_cannot_turn_off": "This media player cannot turn the TV off. For LG use the media player of the LG webOS TV integration."
+      "entity_cannot_turn_off": "This media player cannot turn the TV off. For LG use the media player of the LG webOS TV integration.",
+      "invalid_repo_url": "The address must start with https.",
+      "repo_unavailable": "The repository could not be loaded.",
+      "repo_empty": "The repository contains no app that HA-Brew can install."
     }
   },
   "issues": {
     "devmode_expiring": {
       "title": "Developer Mode on {tv} is running out",
       "description": "About {hours} hours are left in the LG Developer Mode session. When it runs out, the TV removes every app installed in Developer Mode (Homebrew Channel, Nuvio, …). HA-Brew extends the session automatically once a day; this did not work ({error}).\n\nTurn the TV on, open the **Developer Mode** app and press **Extend**, or press **Extend Developer Mode** on the TV's device page. If the app shows that Dev Mode is off, sign in again and switch it on."
+    },
+    "certificate_expiring": {
+      "title": "Certificate {certificate} expires soon",
+      "description": "The signing certificate **{certificate}** of {tv} expires on {date} ({days} days left). Installed apps keep running, but the TV may refuse updates signed with an expired certificate.\n\nCreate a new certificate (*HA-Brew → {tv} → Add certificate*) and select it for your apps in the HA-Brew panel (pencil icon). If the TV then refuses an update because of the author certificate, the panel offers to uninstall the app and install it again."
+    },
+    "certificate_expired": {
+      "title": "Certificate {certificate} has expired",
+      "description": "The signing certificate **{certificate}** of {tv} expired on {date}. The TV may refuse updates signed with it.\n\nCreate a new certificate (*HA-Brew → {tv} → Add certificate*) and select it for your apps in the HA-Brew panel (pencil icon). If the TV then refuses an update because of the author certificate, the panel offers to uninstall the app and install it again."
     }
   },
   "entity": {

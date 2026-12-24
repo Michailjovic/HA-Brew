@@ -157,7 +157,7 @@ async def test_app_flow(hass: HomeAssistant, tizenbrew_json) -> None:
     result = await hass.config_entries.subentries.async_init((entry.entry_id, "app"), context={"source": SOURCE_USER})
     assert result["step_id"] == "user"
     with patch(
-        "custom_components.habrew.config_flow.GitHubClient.latest_asset",
+        "custom_components.habrew.github.GitHubClient.latest_asset",
         AsyncMock(return_value=ASSET),
     ):
         result = await hass.config_entries.subentries.async_configure(
@@ -189,7 +189,7 @@ async def test_app_flow(hass: HomeAssistant, tizenbrew_json) -> None:
     )
     assert result["errors"] == {"repo": "invalid_repo"}
     with patch(
-        "custom_components.habrew.config_flow.GitHubClient.latest_asset",
+        "custom_components.habrew.github.GitHubClient.latest_asset",
         AsyncMock(side_effect=NoMatchingAsset("x")),
     ):
         result = await hass.config_entries.subentries.async_configure(

@@ -254,6 +254,8 @@ class SdbConnection:
         finally:
             await stream.close()
         caps: dict[str, str] = {}
+        if len(raw) > 2 and int.from_bytes(raw[:2], "little") == len(raw) - 2:
+            raw = raw[2:]  # some TVs send the length first
         for line in raw.decode(errors="replace").splitlines():
             if ":" in line:
                 key, value = line.split(":", 1)

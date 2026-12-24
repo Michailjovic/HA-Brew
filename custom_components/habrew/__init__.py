@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from homeassistant.components import panel_custom
+from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
@@ -18,6 +19,7 @@ from homeassistant.helpers.typing import ConfigType
 from . import certificates, samsung_login, websocket_api
 from .active_app import ActiveAppCoordinator
 from .const import (
+    CARD_FILE,
     CONF_CERT_ID,
     DOMAIN,
     PANEL_COMPONENT,
@@ -27,7 +29,7 @@ from .const import (
     SUBENTRY_CERTIFICATE,
     VERSION,
 )
-from .coordinator import HabrewConfigEntry, HabrewCoordinator
+from .coordinator import HabrewConfigEntry, HabrewCoordinator, update_extra_repos
 from .platforms import tv_device_info
 
 PLATFORMS: list[Platform] = [Platform.UPDATE, Platform.SENSOR, Platform.BUTTON]
@@ -55,6 +57,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         require_admin=True,
         config={},
     )
+    # the dashboard card is available in the card picker right away, without a dashboard resource
+    add_extra_js_url(hass, f"{STATIC_URL}/{CARD_FILE}?v={VERSION}")
     return True
 
 
@@ -65,8 +69,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: HabrewConfigEntry) -> bo
 
     _async_cleanup_registries(hass, entry)
 
+    update_extra_repos(hass)
     coordinator = HabrewCoordinator(hass, entry)
     await coordinator.async_load()
+    coordinator.cert_privileges = await hass.async_add_executor_job(
+        certificates.read_privileges,
+        hass,
+        entry.entry_id,
+        {sid: s.data[CONF_CERT_ID] for sid, s in entry.subentries.items() if s.subentry_type == SUBENTRY_CERTIFICATE},
+    )
     entry.runtime_data = coordinator
     await coordinator.async_config_entry_first_refresh()
     if not coordinator.is_webos:
@@ -75,6 +86,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: HabrewConfigEntry) -> bo
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
+    coordinator.resume_turn_off()
     return True
 
 
@@ -105,7 +117,12 @@ def _async_cleanup_registries(hass: HomeAssistant, entry: HabrewConfigEntry) -> 
 
 
 async def _async_reload(hass: HomeAssistant, entry: HabrewConfigEntry) -> None:
-    """Reload when apps or certificates are added/removed."""
+    """Reload when apps or certificates are added/removed, but never in the middle of an install."""
+    coordinator = entry.runtime_data
+    if coordinator.reload_pending:
+        return  # the waiting reload picks up this change as well
+    coordinator.reload_pending = True
+    await coordinator.async_wait_idle()
     await hass.config_entries.async_reload(entry.entry_id)
 
 
@@ -118,4 +135,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: HabrewConfigEntry) -> b
 async def async_remove_entry(hass: HomeAssistant, entry: HabrewConfigEntry) -> None:
     """Delete stored certificates, cached packages and repair issues."""
     ir.async_delete_issue(hass, DOMAIN, f"devmode_{entry.entry_id}")
+    for sid in entry.subentries:
+        ir.async_delete_issue(hass, DOMAIN, f"certificate_{sid}")
     await hass.async_add_executor_job(certificates.remove_entry_files, hass, entry.entry_id)

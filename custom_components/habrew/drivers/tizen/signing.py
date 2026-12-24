@@ -165,6 +165,12 @@ class SigningProfile:
     author: SigningIdentity
     distributor: SigningIdentity
 
+    @property
+    def privilege(self) -> str:
+        """Public | Partner (from the CA that issued the distributor certificate), "" if unknown."""
+        issuer = self.distributor.cert.issuer.rfc4514_string() if self.distributor.cert else ""
+        return next((level for level in ("Partner", "Public") if level in issuer), "")
+
 
 def load_tizenbrew_config(raw: bytes) -> SigningProfile:
     """Load ``tizenbrewInstallerConfig.json`` (TizenBrew Installer)."""

@@ -18,6 +18,7 @@ from .const import (
     CONF_MAC,
     CONF_PASSPHRASE,
     CONF_SERIAL,
+    CONF_SETTINGS,
     CONF_SSH_KEY,
     SUBENTRY_APP,
     SUBENTRY_CERTIFICATE,
@@ -43,6 +44,7 @@ TO_REDACT = {
     "devmode_token",
     "duids",
     "extra_duids",
+    CONF_SETTINGS,
 }
 LIVE_TIMEOUT = 45
 

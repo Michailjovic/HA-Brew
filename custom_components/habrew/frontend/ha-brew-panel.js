@@ -48,7 +48,7 @@ const STRINGS = {
     install_now: "Install right away",
     added: "Added",
     installed_on: "Installed",
-    requires: "Tizen ≥ {v}",
+    requires: "{os} ≥ {v}",
     partner: "Partner certificate",
     flag_root: "needs root",
     "flag_closed-source": "closed source",
@@ -78,14 +78,12 @@ const STRINGS = {
     woke: "The TV is on.",
     wake_settings: "Wake-up settings",
     wake_hint: "The TV will be woken up automatically before installing or launching.",
-    count: "{n} apps",
     sideloaded_apps: "Other sideloaded apps (not managed)",
     store_apps: "Samsung store and system apps",
     store_hint: "These are updated by Samsung; HA-Brew does not manage them.",
     take_over: "Take over",
     takeover_hint: "Pick the variant that is installed on the TV and the certificate it was installed with, otherwise the TV refuses updates.",
     variant: "Variant",
-    variants: "{n} variants",
     managed_on: "{tv}: managed ({v})",
     installed_unmanaged: "{tv}: installed {v}, not managed",
     show: "Show",
@@ -110,6 +108,55 @@ const STRINGS = {
     done_uninstall: "{app} was removed from the TV.",
     reinstall_hint: "The app on the TV was installed with another certificate. Uninstalling it and installing it again fixes this, but the app loses its data (logins, settings).",
     reinstall_clean: "Uninstall and install again",
+    update_all: "Update all ({n})",
+    restore_missing: "Restore missing apps ({n})",
+    restore_hint: "These apps were on the TV and are gone (Developer Mode expired, or the TV was reset): {apps}.",
+    bulk_done: "Installed: {n}.",
+    bulk_failed: "Failed: {apps}",
+    missing: "missing on the TV",
+    pinned: "stays on {v}",
+    edit: "Edit",
+    edit_title: "Edit {app}",
+    save_changes: "Save",
+    saved: "Saved.",
+    saved_reinstall: "Saved. Install the app again to apply the change.",
+    cert_change_hint: "The TV refuses an update signed by another author. If that happens, HA-Brew offers to uninstall the app and install it again (its data is lost).",
+    version: "Version",
+    version_latest: "Always the newest",
+    version_previous: "{v} (previously installed, kept in Home Assistant)",
+    version_loading: "Loading versions…",
+    prerelease: "pre-release",
+    install_version: "Install {v}",
+    settings: "App settings",
+    settings_hint: "These values are written into the package before it is installed. They stay in Home Assistant and are used for every update.",
+    settings_missing: "Fill in the app settings first",
+    settings_fill: "Fill in",
+    settings_stored: "stored, leave empty to keep",
+    settings_help: "Help",
+    optional: "optional",
+    partner_warning: "The author asks for a Partner certificate, yours is Public. The app may refuse to install or work only partly.",
+    too_old: "{tv} runs {os} {v}, the app needs {r} or newer.",
+    whats_new: "What's new in {v}",
+    no_notes: "The author published no notes.",
+    open_page: "Open the project page",
+    close: "Close",
+    sort: "Sort",
+    sort_name: "By name",
+    sort_added: "Newest first",
+    sort_downloads: "Most downloaded",
+    new: "new",
+    downloads: "{n} downloads",
+    screenshots: "Screenshots",
+    nothing_found: "No app matches the filter.",
+    other_variant: "{tv}: another variant is managed ({app})",
+    repos_hint: "More LG repositories can be added in the TV's settings (Configure).",
+    no_release_yet: "{app} was added, but its package could not be loaded yet. Install it from the TVs tab later.",
+    variants_one: "{n} variant",
+    variants_other: "{n} variants",
+    count_one: "{n} app",
+    count_other: "{n} apps",
+    flag_paid: "paid",
+    flag_freemium: "partly paid",
   },
   cs: {
     tvs: "Televize",
@@ -154,7 +201,7 @@ const STRINGS = {
     install_now: "Rovnou nainstalovat",
     added: "Přidáno",
     installed_on: "Nainstalováno",
-    requires: "Tizen ≥ {v}",
+    requires: "{os} ≥ {v}",
     partner: "Partner certifikát",
     flag_root: "vyžaduje root",
     "flag_closed-source": "uzavřený kód",
@@ -184,14 +231,12 @@ const STRINGS = {
     woke: "Televize je zapnutá.",
     wake_settings: "Nastavení probuzení",
     wake_hint: "Před instalací nebo spuštěním se televize sama probudí.",
-    count: "{n} aplikací",
     sideloaded_apps: "Další nahrané aplikace (mimo HA-Brew)",
     store_apps: "Aplikace z obchodu Samsung a systémové",
     store_hint: "Aktualizuje je Samsung, HA-Brew je nespravuje.",
     take_over: "Převzít do správy",
     takeover_hint: "Vyber variantu, která je v televizi, a certifikát, kterým byla nainstalována – jinak televize aktualizace odmítne.",
     variant: "Varianta",
-    variants: "{n} varianty",
     managed_on: "{tv}: spravováno ({v})",
     installed_unmanaged: "{tv}: nainstalováno {v}, mimo HA-Brew",
     show: "Zobrazit",
@@ -216,11 +261,76 @@ const STRINGS = {
     done_uninstall: "{app} byla z televize odinstalována.",
     reinstall_hint: "Aplikace v TV byla nainstalována jiným certifikátem. Pomůže ji odinstalovat a nainstalovat znovu, aplikace ale přijde o svá data (přihlášení, nastavení).",
     reinstall_clean: "Odinstalovat a nainstalovat znovu",
+    update_all: "Aktualizovat vše ({n})",
+    restore_missing: "Obnovit chybějící aplikace ({n})",
+    restore_hint: "Tyto aplikace v televizi byly a zmizely (vypršel Developer Mode, nebo se televize resetovala): {apps}.",
+    bulk_done: "Nainstalováno: {n}.",
+    bulk_failed: "Nepodařilo se: {apps}",
+    missing: "v TV chybí",
+    pinned: "zůstává na {v}",
+    edit: "Upravit",
+    edit_title: "Upravit {app}",
+    save_changes: "Uložit",
+    saved: "Uloženo.",
+    saved_reinstall: "Uloženo. Změna se projeví po nové instalaci aplikace.",
+    cert_change_hint: "Televize odmítne aktualizaci podepsanou jiným autorem. HA-Brew pak nabídne odinstalaci a novou instalaci (aplikace přijde o data).",
+    version: "Verze",
+    version_latest: "Vždy nejnovější",
+    version_previous: "{v} (předchozí instalace, uložená v Home Assistantu)",
+    version_loading: "Načítám verze…",
+    prerelease: "předběžná",
+    install_version: "Nainstalovat {v}",
+    settings: "Nastavení aplikace",
+    settings_hint: "Hodnoty se zapíšou do balíčku před instalací. Zůstávají v Home Assistantu a použijí se při každé aktualizaci.",
+    settings_missing: "Nejdřív vyplň nastavení aplikace",
+    settings_fill: "Vyplnit",
+    settings_stored: "uloženo, prázdné = beze změny",
+    settings_help: "Nápověda",
+    optional: "nepovinné",
+    partner_warning: "Autor požaduje certifikát Partner, tvůj je Public. Aplikace se nemusí nainstalovat nebo může fungovat jen částečně.",
+    too_old: "{tv} má {os} {v}, aplikace potřebuje {r} nebo novější.",
+    whats_new: "Co je nového v {v}",
+    no_notes: "Autor k verzi nic nenapsal.",
+    open_page: "Otevřít stránku projektu",
+    close: "Zavřít",
+    sort: "Řazení",
+    sort_name: "Podle názvu",
+    sort_added: "Nejnovější",
+    sort_downloads: "Nejstahovanější",
+    new: "nové",
+    downloads: "{n} stažení",
+    screenshots: "Snímky obrazovky",
+    nothing_found: "Filtru neodpovídá žádná aplikace.",
+    other_variant: "{tv}: spravuje se jiná varianta ({app})",
+    repos_hint: "Další LG repozitáře se přidávají v nastavení televize (Konfigurovat).",
+    no_release_yet: "{app} je přidaná, ale balíček se zatím nepodařilo načíst. Nainstaluj ji později v záložce Televize.",
+    variants_one: "{n} varianta",
+    variants_few: "{n} varianty",
+    variants_other: "{n} variant",
+    count_one: "{n} aplikace",
+    count_few: "{n} aplikace",
+    count_other: "{n} aplikací",
+    flag_paid: "placené",
+    flag_freemium: "částečně placené",
   },
 };
 
 const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+const NEW_DAYS = 30;
+const SECRET_RX = /token|key|pass|secret/i;
+
+/** Compare versions part by part: 1.10.0 is newer than 1.9.0. */
+const compareVersions = (a, b) => {
+  const parts = (v) => String(v ?? "").split(/[^0-9]+/).filter(Boolean).map(Number);
+  const [x, y] = [parts(a), parts(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d) return d;
+  }
+  return 0;
+};
 
 class HaBrewPanel extends HTMLElement {
   constructor() {
@@ -235,11 +345,13 @@ class HaBrewPanel extends HTMLElement {
     this._busy = {};
     this._form = null; // {kind, entry, ...}
     this._confirm = null;
-    this._reinstall = null;
-    this._filter = { q: "", cat: "", adult: false, root: "" };
+    this._reinstall = new Set(); // apps the TV refused because of another author certificate
+    this._notes = null; // {sub, notes, url, version}
+    this._open = new Set(); // <details> the user opened
+    this._filter = { q: "", cat: "", adult: false, root: "", sort: "name" };
     this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
     this.shadowRoot.addEventListener("input", (ev) => this._onInput(ev));
-    this.shadowRoot.addEventListener("change", (ev) => this._onInput(ev));
+    this.shadowRoot.addEventListener("change", (ev) => this._onChange(ev));
   }
 
   // ------------------------------------------------------------------ HA properties
@@ -248,7 +360,7 @@ class HaBrewPanel extends HTMLElement {
     this._hass = hass;
     if (first) {
       this._load();
-      this._timer = setInterval(() => this._load(), 60000);
+      this._timer = setInterval(() => this._load(true), 60000);
       return;
     }
     this._watchStates();
@@ -273,8 +385,24 @@ class HaBrewPanel extends HTMLElement {
   t(key, vars = {}) {
     const lang = (this._hass?.language || "en").startsWith("cs") ? "cs" : "en";
     let s = STRINGS[lang][key] ?? STRINGS.en[key] ?? key;
-    for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, v);
+    for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, () => v);
     return s;
+  }
+
+  /** Text with a number in the right plural form. */
+  tn(key, n) {
+    const lang = (this._hass?.language || "en").startsWith("cs") ? "cs" : "en";
+    const form = new Intl.PluralRules(lang).select(n);
+    return this.t(STRINGS[lang][`${key}_${form}`] ? `${key}_${form}` : `${key}_other`, { n });
+  }
+
+  _date(value) {
+    return new Date(value).toLocaleDateString(this._hass?.locale?.language || this._hass?.language);
+  }
+
+  _flag(flag) {
+    const key = `flag_${flag}`;
+    return STRINGS.en[key] ? this.t(key) : flag;
   }
 
   _ws(type, data = {}) {
@@ -292,7 +420,8 @@ class HaBrewPanel extends HTMLElement {
 
   _entityProgress(app) {
     const st = app.entity_id && this._hass?.states[app.entity_id];
-    if (st && st.attributes.in_progress) return st.attributes.update_percentage ?? 0;
+    // the entity is live; the overview may still hold a value from an install that has ended
+    if (st && "in_progress" in st.attributes) return st.attributes.in_progress ? (st.attributes.update_percentage ?? 0) : null;
     return app.progress ?? null;
   }
 
@@ -323,10 +452,18 @@ class HaBrewPanel extends HTMLElement {
     }
   }
 
-  async _load() {
+  /** Read the overview again; with onlyChanges nothing is drawn when it is the same. */
+  async _load(onlyChanges = false) {
+    const seq = (this._seq = (this._seq || 0) + 1);
     try {
-      this._overview = await this._ws("overview");
+      const overview = await this._ws("overview");
+      if (seq !== this._seq) return; // a newer request is on its way
+      const json = JSON.stringify(overview);
+      if (onlyChanges && json === this._overviewJson) return;
+      this._overviewJson = json;
+      this._overview = overview;
     } catch (err) {
+      if (onlyChanges) return;
       this._toast(`${this.t("error")}: ${err.message || err}`);
     }
     if (this._tab === "catalog" && !this._catalog) await this._loadCatalog();
@@ -343,12 +480,20 @@ class HaBrewPanel extends HTMLElement {
     const platform = this._catalogPlatform;
     try {
       if (refresh || !this._catalogs[platform]) this._catalogs[platform] = await this._ws("catalog", { refresh, platform });
+      if (platform !== this._catalogPlatform) return; // the user switched meanwhile
       this._catalog = this._catalogs[platform];
       this._catalogError = null;
+      if (!this._sorts().includes(this._filter.sort)) this._filter.sort = "name";
     } catch (err) {
+      if (platform !== this._catalogPlatform) return;
       this._catalog = null;
       this._catalogError = err.message || String(err);
     }
+  }
+
+  _sorts() {
+    const entries = this._catalog?.entries || [];
+    return ["name", ...(entries.some((e) => e.added) ? ["added"] : []), ...(entries.some((e) => e.downloads) ? ["downloads"] : [])];
   }
 
   // ------------------------------------------------------------------ events
@@ -379,6 +524,7 @@ class HaBrewPanel extends HTMLElement {
         this._catalogPlatform = el.dataset.platform;
         this._form = null;
         this._catalog = null;
+        this._filter.cat = ""; // every platform has its own categories
         this._render();
         await this._loadCatalog();
         this._render();
@@ -413,7 +559,7 @@ class HaBrewPanel extends HTMLElement {
         break;
       }
       case "reinstall-clean":
-        this._reinstall = null;
+        this._reinstall.delete(sub);
         await this._run(
           `install:${sub}`,
           () => this._ws("app/uninstall", { entry_id: entry, subentry_id: sub, app_id: el.dataset.app, reinstall: true }),
@@ -427,6 +573,17 @@ class HaBrewPanel extends HTMLElement {
       case "form-github":
         this._form = { kind: "github", entry, name: el.dataset.name || "", repo: el.dataset.repo || "", pattern: el.dataset.pattern || "" };
         this._render();
+        break;
+      case "form-edit":
+        this._form = { kind: "edit", entry, sub };
+        this._render();
+        this._loadVersions(entry, sub);
+        break;
+      case "install-all":
+        await this._installAll(entry, el.dataset.mode);
+        break;
+      case "notes":
+        await this._showNotes(entry, sub);
         break;
       case "form-catalog":
         this._form = { kind: "catalog", key, mode: el.dataset.mode || "add" };
@@ -461,16 +618,33 @@ class HaBrewPanel extends HTMLElement {
 
   _onInput(ev) {
     const el = ev.target;
-    if (ev.type === "change" && el.name === "entry_id" && this._form?.kind === "catalog") {
-      this._form.entry = el.value;
-      this._render();
-      return;
-    }
     if (!el.dataset.filter) return;
     if (el.dataset.filter === "adult") this._filter.adult = el.checked;
     else this._filter[el.dataset.filter] = el.value;
     const list = this.shadowRoot.getElementById("catalog-list");
-    if (list) list.innerHTML = this._catalogItems();
+    if (!list) return;
+    const typed = this._formState();
+    this._keepOpen();
+    list.innerHTML = this._catalogItems();
+    this._restoreForm(typed);
+  }
+
+  // Filters react to "input" only: "change" fires when the search field loses focus, and redrawing
+  // the list at that moment would swallow the click that caused it.
+  _onChange(ev) {
+    const el = ev.target;
+    if (!["catalog", "manage"].includes(this._form?.kind) || !["entry_id", "catalog_key"].includes(el.name)) return;
+    if (el.name === "entry_id") this._form.entry = el.value;
+    else this._form.variant = el.value;
+    this._render();
+  }
+
+  /** Remember which <details> are open before they are drawn again. */
+  _keepOpen() {
+    for (const el of this.shadowRoot.querySelectorAll("details[data-open]")) {
+      if (el.open) this._open.add(el.dataset.open);
+      else this._open.delete(el.dataset.open);
+    }
   }
 
   async _run(busyKey, fn, okMessage, onError) {
@@ -492,15 +666,48 @@ class HaBrewPanel extends HTMLElement {
 
   async _install(entry, sub) {
     const app = this._findApp(entry, sub);
-    this._reinstall = null;
+    this._reinstall.delete(sub);
     await this._run(
       `install:${sub}`,
       () => this._ws("app/install", { entry_id: entry, subentry_id: sub }),
       this.t("done_install", { app: app?.title || "" }),
       (err) => {
-        if (err.code === "install_author_mismatch") this._reinstall = sub;
+        if (err.code === "install_author_mismatch") this._reinstall.add(sub);
+        if (err.code === "settings_missing") this._form = { kind: "edit", entry, sub };
       },
     );
+  }
+
+  async _installAll(entry, mode) {
+    const result = await this._run(`all:${entry}`, () => this._ws("install_all", { entry_id: entry, mode }));
+    if (!result) return;
+    for (const f of result.failed) if (f.code === "install_author_mismatch") this._reinstall.add(f.subentry_id);
+    const failed = result.failed.map((f) => `${f.title} (${f.error})`).join(", ");
+    this._toast([this.t("bulk_done", { n: result.installed.length }), failed && this.t("bulk_failed", { apps: failed })].filter(Boolean).join(" "));
+    this._render();
+  }
+
+  async _showNotes(entry, sub) {
+    if (this._notes?.sub === sub) {
+      this._notes = null;
+    } else {
+      try {
+        this._notes = { sub, ...(await this._ws("app/notes", { entry_id: entry, subentry_id: sub })) };
+      } catch (err) {
+        this._toast(`${this.t("error")}: ${err.message || err}`);
+      }
+    }
+    this._render();
+  }
+
+  async _loadVersions(entry, sub) {
+    const form = this._form;
+    try {
+      form.versions = (await this._ws("app/versions", { entry_id: entry, subentry_id: sub })).versions;
+    } catch (_err) {
+      form.versions = []; // GitHub not reachable: the rest of the form still works
+    }
+    if (this._form === form) this._render();
   }
 
   _findApp(entry, sub) {
@@ -508,11 +715,38 @@ class HaBrewPanel extends HTMLElement {
   }
 
   async _submitForm(form) {
-    if (!form) return;
+    if (!form || !form.reportValidity()) return;
+    const kind = this._form.kind;
     const fd = Object.fromEntries(new FormData(form).entries());
     const entry = fd.entry_id;
+    const settings = {};
+    for (const [k, v] of Object.entries(fd)) if (k.startsWith("set:")) settings[k.slice(4)] = v;
+    this._form.error = null;
+    const onError = (err) => {
+      if (this._form) this._form.error = err.message || String(err);
+    };
+    if (kind === "edit") {
+      const app = this._findApp(entry, fd.subentry_id);
+      const payload = { entry_id: entry, subentry_id: fd.subentry_id, name: fd.name || app.title };
+      if (fd.certificate && fd.certificate !== app.certificate_id) payload.certificate = fd.certificate;
+      if (app.source !== "catalog") {
+        const pre = fd.include_prereleases === "on";
+        if (fd.repo !== app.repo) payload.repo = fd.repo;
+        if (fd.asset_pattern !== app.asset_pattern) payload.asset_pattern = fd.asset_pattern;
+        if (pre !== app.prereleases) payload.include_prereleases = pre;
+      }
+      const typed = Object.values(settings).some((v) => v.trim());
+      if (typed) payload.settings = settings;
+      if ("pin" in fd && fd.pin !== "keep" && (fd.pin || null) !== (app.pin || null)) payload.pin = fd.pin || null;
+      const result = await this._run("form", () => this._ws("app/update", payload), null, onError);
+      if (!result) return;
+      this._form = null;
+      this._toast(this.t(app.installed_version && (typed || payload.certificate) ? "saved_reinstall" : "saved"));
+      this._render();
+      return;
+    }
     let payload;
-    if (this._form.kind === "github") {
+    if (kind === "github") {
       payload = {
         entry_id: entry,
         source: "github",
@@ -522,58 +756,84 @@ class HaBrewPanel extends HTMLElement {
         include_prereleases: fd.include_prereleases === "on",
       };
     } else {
-      payload = { entry_id: entry, source: "catalog", catalog_key: fd.catalog_key };
+      payload = { entry_id: entry, source: "catalog", catalog_key: fd.catalog_key, settings };
     }
     if (fd.certificate) payload.certificate = fd.certificate;
     const installNow = fd.install_now === "on";
-    const result = await this._run("form", () => this._ws("app/add", payload));
+    const result = await this._run("form", () => this._ws("app/add", payload), null, onError);
     if (!result) return;
     this._form = null;
-    this._toast(this.t("done_add", { app: fd.name || fd.catalog_label || payload.repo || "" }));
-    if (installNow) {
-      // the TV entry reloads after a subentry is added; wait until the new app has a release
-      for (let i = 0; i < 30; i++) {
-        await new Promise((r) => setTimeout(r, 1000));
-        await this._load();
-        const app = this._findApp(entry, result.subentry_id);
-        if (app && app.latest_version) {
-          await this._install(entry, result.subentry_id);
-          return;
-        }
+    const label = fd.name || fd.catalog_label || payload.repo || "";
+    this._toast(this.t("done_add", { app: label }));
+    this._render();
+    if (!installNow) return;
+    // the TV entry reloads after a subentry is added (and first waits for a running install)
+    for (let i = 0; i < 90; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      if (!this.isConnected) return;
+      await this._load(true);
+      const app = this._findApp(entry, result.subentry_id);
+      if (app?.latest_version) {
+        await this._install(entry, result.subentry_id);
+        return;
+      }
+      if (app?.error) break;
+    }
+    this._toast(this.t("no_release_yet", { app: label }));
+  }
+
+  // ------------------------------------------------------------------ rendering
+  /** What the user typed into the open form, to keep it across redraws of the same form. */
+  _formState() {
+    const form = this.shadowRoot.querySelector(".inline-form");
+    if (!form) return null;
+    const active = this.shadowRoot.activeElement;
+    const state = { id: form.dataset.form, values: {}, focus: null, pos: null };
+    for (const el of form.querySelectorAll("[name]")) {
+      if (el.type === "hidden") continue;
+      state.values[el.name] = el.type === "checkbox" ? el.checked : el.value;
+      if (el === active) {
+        state.focus = el.name;
+        if (["text", "password", "url"].includes(el.type)) state.pos = el.selectionStart;
+      }
+    }
+    return state;
+  }
+
+  _restoreForm(state) {
+    const form = this.shadowRoot.querySelector(".inline-form");
+    if (!state || !form || form.dataset.form !== state.id) return;
+    for (const el of form.querySelectorAll("[name]")) {
+      if (!(el.name in state.values)) continue;
+      const value = state.values[el.name];
+      if (el.type === "checkbox") el.checked = value;
+      else if (el.tagName !== "SELECT" || [...el.options].some((o) => o.value === value)) el.value = value;
+      if (el.name === state.focus) {
+        el.focus();
+        if (state.pos != null) el.setSelectionRange(state.pos, state.pos);
       }
     }
   }
 
-  // ------------------------------------------------------------------ rendering
   _render() {
     if (!this._hass) return;
     const focused = this.shadowRoot.activeElement;
     const keep = focused && focused.dataset?.filter ? { f: focused.dataset.filter, pos: focused.selectionStart } : null;
-    // keep what the user typed into an open form across re-renders
-    const formValues = {};
-    let focusName = null;
-    for (const el of this.shadowRoot.querySelectorAll(".inline-form [name]")) {
-      if (el.type === "hidden") continue;
-      formValues[el.name] = el.type === "checkbox" ? el.checked : el.value;
-      if (el === focused) focusName = el.name;
-    }
+    const typed = this._formState();
+    this._keepOpen();
     this.shadowRoot.innerHTML = `<style>${STYLE}</style>
       <div class="toolbar">
-        ${this._narrow ? `<button class="icon-btn" data-action="menu"><ha-icon icon="mdi:menu"></ha-icon></button>` : ""}
+        ${this._narrow ? `<button class="icon-btn" title="Menu" data-action="menu"><ha-icon icon="mdi:menu"></ha-icon></button>` : ""}
         <div class="title">HA-Brew</div>
       </div>
-      <div class="tabs">
+      <div class="tabs" role="tablist">
         ${["tvs", "catalog", "certificates"]
-          .map((t) => `<button class="tab ${this._tab === t ? "active" : ""}" data-action="tab" data-tab="${t}">${this.t(t)}</button>`)
+          .map((t) => `<button class="tab ${this._tab === t ? "active" : ""}" role="tab" aria-selected="${this._tab === t}" data-action="tab" data-tab="${t}">${this.t(t)}</button>`)
           .join("")}
       </div>
       <div class="content">${this._content()}</div>`;
-    for (const el of this.shadowRoot.querySelectorAll(".inline-form [name]")) {
-      if (!(el.name in formValues)) continue;
-      if (el.type === "checkbox") el.checked = formValues[el.name];
-      else el.value = formValues[el.name];
-      if (el.name === focusName) el.focus();
-    }
+    for (const el of this.shadowRoot.querySelectorAll(".icon-btn[title]")) el.setAttribute("aria-label", el.title);
+    this._restoreForm(typed);
     if (keep) {
       const el = this.shadowRoot.querySelector(`[data-filter="${keep.f}"]`);
       if (el) {
@@ -581,6 +841,10 @@ class HaBrewPanel extends HTMLElement {
         if (keep.pos != null && el.setSelectionRange) el.setSelectionRange(keep.pos, keep.pos);
       }
     }
+  }
+
+  _details(id, cls, summary, body) {
+    return `<details class="${cls}" data-open="${esc(id)}" ${this._open.has(id) ? "open" : ""}><summary>${summary}</summary>${body}</details>`;
   }
 
   _content() {
@@ -610,6 +874,12 @@ class HaBrewPanel extends HTMLElement {
     const unmanaged = tv.tv_apps.filter((a) => !a.managed_by);
     const sideloaded = unmanaged.filter((a) => a.origin === "sideload");
     const store = unmanaged.filter((a) => a.origin !== "sideload");
+    const updates = tv.apps.filter((a) => a.update_available);
+    const missing = tv.apps.filter((a) => a.missing);
+    const allBusy = this._busy[`all:${tv.entry_id}`] || tv.apps.some((a) => this._entityProgress(a) != null);
+    const canReach = tv.loaded && (tv.reachable || tv.wake_method !== "none");
+    const bulk = (mode, label) =>
+      `<button class="btn primary" data-action="install-all" data-mode="${mode}" data-entry="${tv.entry_id}" ${allBusy || !canReach ? "disabled" : ""}>${label}</button>`;
     return `<div class="card">
       <div class="card-head">
         <div><div class="h1">${esc(tv.title)} ${this._status(tv)}</div><div class="muted">${esc(sub)}</div></div>
@@ -622,14 +892,14 @@ class HaBrewPanel extends HTMLElement {
       </div>
       ${tv.loaded && !tv.reachable ? `<div class="hint warn">${this.t("tv_offline_hint")} ${tv.wake_method !== "none" ? this.t("wake_hint") : this.t("needs_tv_on")}</div>` : ""}
       ${tv.platform === "webos" && tv.loaded ? this._devmodeRow(tv) : ""}
-      <div class="section-title">${this.t("managed")}</div>
+      ${missing.length ? `<div class="hint warn bulk"><span>${this.t("restore_hint", { apps: esc(missing.map((a) => a.title).join(", ")) })}</span>${bulk("missing", this.t("restore_missing", { n: missing.length }))}</div>` : ""}
+      <div class="section-title bulk"><span>${this.t("managed")}</span>${updates.length > 1 ? bulk("updates", this.t("update_all", { n: updates.length })) : ""}</div>
       ${managed}
       ${this._form?.kind === "github" && this._form.entry === tv.entry_id ? this._githubForm(tv) : `<div class="add-row"><button class="btn" data-action="form-github" data-entry="${tv.entry_id}"><ha-icon icon="mdi:github"></ha-icon>${this.t("add_github")}</button></div>`}
       ${sideloaded.length ? `<div class="section-title">${this.t("sideloaded_apps")}</div>
         <div class="table">${sideloaded.map((a) => this._otherRow(tv, a)).join("")}</div>` : ""}
-      ${store.length ? `<details class="store"><summary class="section-title">${this.t("store_apps")} <span class="muted">(${this.t("count", { n: store.length })})</span></summary>
-        <div class="hint">${this.t("store_hint")}</div>
-        <div class="table">${store.map((a) => this._storeRow(tv, a)).join("")}</div></details>` : ""}
+      ${store.length ? this._details(`store:${tv.entry_id}`, "store", `<span class="section-title">${this.t("store_apps")} <span class="muted">(${this.tn("count", store.length)})</span></span>`,
+        `<div class="hint">${this.t("store_hint")}</div><div class="table">${store.map((a) => this._storeRow(tv, a)).join("")}</div>`) : ""}
     </div>`;
   }
 
@@ -637,7 +907,7 @@ class HaBrewPanel extends HTMLElement {
     const dm = tv.devmode || {};
     const h = dm.remaining_hours;
     const cls = h == null ? "warn" : h < 72 ? "err-chip" : h < 168 ? "warn" : "ok";
-    const until = dm.expires_at ? this.t("devmode_until", { d: new Date(dm.expires_at).toLocaleDateString() }) : "";
+    const until = dm.expires_at ? this.t("devmode_until", { d: this._date(dm.expires_at) }) : "";
     const busy = this._busy[`devmode:${tv.entry_id}`];
     return `<div class="devmode">
       <ha-icon icon="mdi:timer-sand"></ha-icon>
@@ -665,10 +935,12 @@ class HaBrewPanel extends HTMLElement {
       action = `<div class="progress"><div class="bar" style="width:${p}%"></div><span>${this.t("installing", { p })}</span></div>`;
     } else if (!a.latest_version) {
       action = `<span class="muted">—</span>`;
+    } else if (a.settings_missing) {
+      action = `<button class="btn primary" data-action="form-edit" data-entry="${tv.entry_id}" data-sub="${a.subentry_id}">${this.t("settings_fill")}</button>`;
     } else if (!a.installed_version) {
       action = `<button class="btn primary" data-action="install" data-entry="${tv.entry_id}" data-sub="${a.subentry_id}" ${off}>${this.t("install")}</button>`;
     } else if (a.update_available) {
-      action = `<button class="btn primary" data-action="install" data-entry="${tv.entry_id}" data-sub="${a.subentry_id}" ${off}>${this.t("update")}</button>`;
+      action = `<button class="btn primary" data-action="install" data-entry="${tv.entry_id}" data-sub="${a.subentry_id}" ${off}>${a.pin ? this.t("install_version", { v: esc(a.latest_version) }) : this.t("update")}</button>`;
     } else {
       action = `<span class="chip ok">${this.t("up_to_date")}</span>
         <button class="icon-btn" title="${this.t("reinstall")}" data-action="install" data-entry="${tv.entry_id}" data-sub="${a.subentry_id}" ${off}><ha-icon icon="mdi:reload"></ha-icon></button>`;
@@ -681,18 +953,39 @@ class HaBrewPanel extends HTMLElement {
            ${a.installed_version && a.app_id ? `<button class="btn danger small" data-action="uninstall" ${ids} ${off}>${this.t("uninstall_tv")}</button>` : ""}`
         : `<button class="icon-btn" title="${this.t("remove")}" data-action="remove" ${ids} ${busy || uninstallBusy ? "disabled" : ""}><ha-icon icon="mdi:delete-outline"></ha-icon></button>`;
     const reinstallHint =
-      this._reinstall === a.subentry_id && !busy
+      this._reinstall.has(a.subentry_id) && !busy
         ? `<div class="hint warn small">${this.t("reinstall_hint")}
             <button class="btn danger small" data-action="reinstall-clean" ${ids} ${off}>${this.t("reinstall_clean")}</button></div>`
         : "";
+    const editing = this._form?.kind === "edit" && this._form.sub === a.subentry_id;
+    const editBtn = `<button class="icon-btn" title="${this.t("edit")}" data-action="${editing ? "form-cancel" : "form-edit"}" data-entry="${tv.entry_id}" data-sub="${a.subentry_id}"><ha-icon icon="mdi:pencil-outline"></ha-icon></button>`;
+    const chips = [
+      a.missing ? `<span class="chip warn">${this.t("missing")}</span>` : "",
+      a.pin ? `<span class="chip">${this.t("pinned", { v: esc(a.latest_version || "?") })}</span>` : "",
+    ].join("");
+    const latest = a.latest_version
+      ? `<button class="ver link ${a.update_available ? "new" : ""}" title="${esc(this.t("whats_new", { v: a.latest_version }))}" data-action="notes" data-entry="${tv.entry_id}" data-sub="${a.subentry_id}">${esc(a.latest_version)}</button>`
+      : `<span class="ver">—</span>`;
     return `<div class="row">
-      <div class="app">${icon}<div><div class="app-name">${esc(a.title)}</div>
+      <div class="app">${icon}<div><div class="app-name">${esc(a.title)} ${chips}</div>
         <div class="muted small">${src}${tv.needs_certificate ? ` · ${esc(a.certificate || "?")}` : ""}</div>
+        ${a.settings_missing ? `<div class="err small">${this.t("settings_missing")}</div>` : ""}
+        ${a.partner_warning ? `<div class="warn-text small">${this.t("partner_warning")}</div>` : ""}
         ${a.error ? `<div class="err small">${esc(a.error)}</div>` : ""}${reinstallHint}</div></div>
       <div><span class="ver">${esc(a.installed_version || "—")}</span></div>
-      <div><span class="ver ${a.update_available ? "new" : ""}">${esc(a.latest_version || "—")}</span></div>
-      <div class="actions">${action}${busy ? "" : launchBtn}${removeBtn}</div>
-    </div>`;
+      <div>${latest}</div>
+      <div class="actions">${action}${busy ? "" : launchBtn}${busy ? "" : editBtn}${removeBtn}</div>
+    </div>
+    ${this._notes?.sub === a.subentry_id ? this._notesBox(a) : ""}
+    ${editing ? this._editForm(tv, a) : ""}`;
+  }
+
+  _notesBox(a) {
+    const n = this._notes;
+    const link = /^https:\/\//.test(n.url || "") ? `<a href="${esc(n.url)}" target="_blank" rel="noreferrer">${this.t("open_page")}</a>` : "";
+    return `<div class="notes"><div class="bulk"><b>${esc(a.title)} ${esc(n.version || "")}</b>
+        <button class="icon-btn" title="${this.t("close")}" data-action="notes" data-sub="${a.subentry_id}"><ha-icon icon="mdi:close"></ha-icon></button></div>
+      <div class="notes-text">${esc((n.notes || "").trim() || this.t("no_notes"))}</div>${link}</div>`;
   }
 
   _otherRow(tv, a) {
@@ -705,7 +998,7 @@ class HaBrewPanel extends HTMLElement {
         ? `<button class="btn" data-action="form-github" data-entry="${tv.entry_id}" data-name="${esc(a.preset.name)}" data-repo="${esc(a.preset.repo)}" data-pattern="${esc(a.preset.asset_pattern)}"><ha-icon icon="mdi:github"></ha-icon>${this.t("take_over")}</button>`
         : `<span class="muted small">${this.t("not_in_catalog")}</span>
          <button class="btn small" data-action="form-github" data-entry="${tv.entry_id}" data-name="${esc(a.title)}"><ha-icon icon="mdi:github"></ha-icon>${this.t("add_github")}</button>`;
-    const newest = a.catalog.map((c) => c.version).filter(Boolean).sort().pop();
+    const newest = a.catalog.map((c) => c.version).filter(Boolean).sort(compareVersions).pop();
     const launchBtn = this._launchBtn(tv, a);
     const off = tv.reachable || tv.wake_method !== "none" ? "" : "disabled";
     const ids = `data-entry="${tv.entry_id}" data-app="${esc(a.app_id)}" data-title="${esc(a.title || a.app_id)}"`;
@@ -737,11 +1030,11 @@ class HaBrewPanel extends HTMLElement {
     </div>`;
   }
 
-  _certSelect(tv) {
+  _certSelect(tv, selected = null) {
     if (!tv.needs_certificate) return "";
     if (!tv.certificates.length) return null;
     return `<label>${this.t("certificate")}<select name="certificate">${tv.certificates
-      .map((c) => `<option value="${c.id}">${esc(c.title)}${c.author_cn ? ` (${esc(c.author_cn)})` : ""}</option>`)
+      .map((c) => `<option value="${c.id}" ${c.id === selected ? "selected" : ""}>${esc(c.title)}${c.author_cn ? ` (${esc([c.author_cn, c.privilege].filter(Boolean).join(", "))})` : ""}</option>`)
       .join("")}</select></label>`;
   }
 
@@ -751,17 +1044,67 @@ class HaBrewPanel extends HTMLElement {
 
   _formButtons(withInstall = true, label = null) {
     const busy = this._busy.form;
-    return `<div class="form-actions">
+    return `${this._form?.error ? `<div class="form-error err">${esc(this._form.error)}</div>` : ""}<div class="form-actions">
       ${withInstall ? `<label class="check"><input type="checkbox" name="install_now"> ${this.t("install_now")}</label>` : ""}
       <button type="button" class="btn" data-action="form-cancel">${this.t("cancel")}</button>
       <button type="button" class="btn primary" data-action="form-submit" ${busy ? "disabled" : ""}>${label || this.t("save")}</button>
     </div>`;
   }
 
+  /** Values the catalog wants to have written into the package (server address, API key …). */
+  _settingsFields(spec, stored = []) {
+    if (!spec?.fields?.length) return "";
+    const help = /^https:\/\//.test(spec.help_url || "") ? ` <a href="${esc(spec.help_url)}" target="_blank" rel="noreferrer">${this.t("settings_help")}</a>` : "";
+    const inputs = spec.fields.map((f) => {
+      const has = stored.includes(f.key);
+      const required = f.required !== false;
+      const number = f.type === "number";
+      const attrs = [
+        `type="${number ? "number" : SECRET_RX.test(f.key) ? "password" : "text"}"`,
+        number && f.min != null ? `min="${Number(f.min)}"` : "",
+        number && f.max != null ? `max="${Number(f.max)}"` : "",
+        required && !has ? "required" : "",
+        `placeholder="${esc(has ? this.t("settings_stored") : required ? "" : number && f.default ? f.default : this.t("optional"))}"`,
+      ].join(" ");
+      return `<label class="wide">${esc(f.label || f.key)}<input name="set:${esc(f.key)}" autocomplete="off" spellcheck="false" ${attrs}></label>`;
+    });
+    return `<div class="form-title">${this.t("settings")}</div><div class="hint form-hint">${this.t("settings_hint")}${help}</div>${inputs.join("")}`;
+  }
+
+  _editForm(tv, a) {
+    const f = this._form;
+    const versions = f.versions;
+    const known = (versions || []).some((v) => v.pin === a.pin);
+    const versionSelect = versions
+      ? `<select name="pin"><option value="">${this.t("version_latest")}</option>
+          ${a.pin && !known ? `<option value="keep" selected>${esc(a.latest_version || "?")}</option>` : ""}
+          ${versions
+            .map((v) => `<option value="${esc(v.pin)}" ${v.pin === a.pin ? "selected" : ""}>${v.pin.startsWith("local:") ? this.t("version_previous", { v: esc(v.version) }) : `${esc(v.version)}${v.published ? ` · ${this._date(v.published)}` : ""}${v.prerelease ? ` · ${this.t("prerelease")}` : ""}`}</option>`)
+            .join("")}</select>`
+      : `<select disabled><option>${this.t("version_loading")}</option></select>`;
+    return `<form class="inline-form" data-form="edit:${a.subentry_id}">
+      <input type="hidden" name="entry_id" value="${tv.entry_id}">
+      <input type="hidden" name="subentry_id" value="${a.subentry_id}">
+      <div class="form-title">${this.t("edit_title", { app: esc(a.title) })}</div>
+      <label>${this.t("name")}<input name="name" value="${esc(a.title)}" required></label>
+      ${a.source !== "catalog"
+        ? `<label>${this.t("repo")}<input name="repo" value="${esc(a.repo || "")}" required></label>
+           <label>${this.t("pattern")}<input name="asset_pattern" value="${esc(a.asset_pattern || "")}" required></label>`
+        : ""}
+      <label>${this.t("version")}${versionSelect}</label>
+      ${this._certSelect(tv, a.certificate_id) || ""}
+      ${a.source !== "catalog" ? `<label class="check"><input type="checkbox" name="include_prereleases" ${a.prereleases ? "checked" : ""}> ${this.t("prereleases")}</label>` : ""}
+      ${tv.certificates.length > 1 ? `<div class="hint form-hint">${this.t("cert_change_hint")}</div>` : ""}
+      ${this._settingsFields(a.settings_spec, a.settings_set)}
+      ${this._formButtons(false, this.t("save_changes"))}
+    </form>`;
+  }
+
   _manageForm(tv, a) {
     const certs = this._certSelect(tv);
     if (certs === null) return this._noCert(tv);
-    return `<form class="inline-form">
+    const chosen = this._form.variant ? a.catalog.find((c) => c.key === this._form.variant) : a.catalog[0];
+    return `<form class="inline-form" data-form="manage:${tv.entry_id}:${esc(a.package_id)}">
       <input type="hidden" name="entry_id" value="${tv.entry_id}">
       <input type="hidden" name="catalog_label" value="${esc(a.title)}">
       <div class="form-title">${this.t("take_over")}: ${esc(a.title)} <span class="ver muted">${esc(a.version)}</span></div>
@@ -770,6 +1113,7 @@ class HaBrewPanel extends HTMLElement {
         .map((c) => `<option value="${esc(c.key)}">${esc(c.name)}${c.variant && c.variant !== c.name ? ` – ${esc(c.variant)}` : ""} (${esc(c.version)})</option>`)
         .join("")}</select></label>
       ${certs}
+      ${this._settingsFields(chosen?.user_settings)}
       ${this._formButtons(false, this.t("take_over"))}
     </form>`;
   }
@@ -777,7 +1121,7 @@ class HaBrewPanel extends HTMLElement {
   _githubForm(tv) {
     const certs = this._certSelect(tv);
     if (certs === null) return this._noCert(tv);
-    return `<form class="inline-form">
+    return `<form class="inline-form" data-form="github:${tv.entry_id}:${esc(this._form?.repo || "")}:${esc(this._form?.name || "")}">
       <input type="hidden" name="entry_id" value="${tv.entry_id}">
       <div class="form-title"><ha-icon icon="mdi:github"></ha-icon> ${this.t("add_github")}</div>
       <label>${this.t("name")}<input name="name" placeholder="Nuvio TV" value="${esc(this._form?.name || "")}"></label>
@@ -805,11 +1149,13 @@ class HaBrewPanel extends HTMLElement {
         <select data-filter="root">
           ${["", "no", "only"].map((v) => `<option value="${v}" ${this._filter.root === v ? "selected" : ""}>${this.t(`root_${v || "any"}`)}</option>`).join("")}
         </select>
+        ${this._sorts().length > 1 ? `<select data-filter="sort" aria-label="${this.t("sort")}">${this._sorts().map((v) => `<option value="${v}" ${this._filter.sort === v ? "selected" : ""}>${this.t(`sort_${v}`)}</option>`).join("")}</select>` : ""}
         <label class="check"><input type="checkbox" data-filter="adult" ${this._filter.adult ? "checked" : ""}> ${this.t("show_adult")}</label>
         <button class="icon-btn" title="${this.t("refresh")}" data-action="refresh-catalog" ${this._busy.catalog ? "disabled" : ""}><ha-icon icon="mdi:refresh"></ha-icon></button>
       </div>
       <div class="grid" id="catalog-list">${this._catalogItems()}</div>
-      <div class="credit"><a href="${esc(this._catalog.credit_url || "")}" target="_blank" rel="noreferrer">${this.t("catalog")}: ${esc(this._catalog.credit || "")}</a></div>`;
+      <div class="credit"><a href="${esc(this._catalog.credit_url || "")}" target="_blank" rel="noreferrer">${this.t("catalog")}: ${esc(this._catalog.credit || "")}</a>
+        ${this._catalog.platform === "webos" ? `<br><button class="btn small" data-action="open-config">${this.t("repos_hint")}</button>` : ""}</div>`;
   }
 
   _catalogSwitcher() {
@@ -827,15 +1173,23 @@ class HaBrewPanel extends HTMLElement {
       if (!groups.has(id)) groups.set(id, { id, name: e.group || e.name, entries: [] });
       groups.get(id).entries.push(e);
     }
-    for (const g of groups.values()) g.entries.sort((a, b) => a.variant.localeCompare(b.variant));
+    for (const g of groups.values()) {
+      g.entries.sort((a, b) => a.variant.localeCompare(b.variant));
+      // a new variant of an old app is not a new app; entries without a date are old
+      g.added = g.entries.every((e) => e.added) ? g.entries.map((e) => e.added).sort()[0] : "";
+      g.downloads = Math.max(...g.entries.map((e) => e.downloads || 0));
+    }
     return [...groups.values()];
   }
 
   _groupStatus(g, tv) {
     const keys = new Set(g.entries.map((e) => e.key));
     const pkgs = new Set(g.entries.map((e) => e.package_id).filter(Boolean));
-    const managed = tv.apps.find((a) => keys.has(a.catalog_key) || (a.package_id && pkgs.has(a.package_id)));
+    const managed = tv.apps.find((a) => keys.has(a.catalog_key));
     if (managed) return { state: "managed", version: managed.installed_version || managed.latest_version || "" };
+    // the same package from another source (a fork, GitHub): the TV can hold only one of them
+    const other = tv.apps.find((a) => a.package_id && pkgs.has(a.package_id));
+    if (other) return { state: "other", app: other.title };
     const installed = tv.tv_apps.find((a) => a.origin === "sideload" && !a.managed_by && pkgs.has(a.package_id));
     if (installed) return { state: "installed", version: installed.version, package_id: installed.package_id };
     return { state: "none" };
@@ -855,7 +1209,13 @@ class HaBrewPanel extends HTMLElement {
       }))
       .filter((g) => g.entries.length && (!this._filter.cat || g.entries.some((e) => e.category === this._filter.cat)))
       .filter((g) => !q || g.entries.some((e) => `${e.name} ${e.variant} ${e.description} ${e.repo}`.toLowerCase().includes(q)))
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => {
+        const by = this._filter.sort;
+        return (by === "added" ? b.added.localeCompare(a.added) : by === "downloads" ? b.downloads - a.downloads : 0) || a.name.localeCompare(b.name);
+      });
+    if (!groups.length) return `<div class="empty wide">${this.t("nothing_found")}</div>`;
+    const newSince = new Date(Date.now() - NEW_DAYS * 86400000).toISOString().slice(0, 10);
+    const osName = this._catalog.platform === "webos" ? "webOS" : "Tizen";
     return groups
       .map((g) => {
         const e = g.entries[0];
@@ -866,32 +1226,37 @@ class HaBrewPanel extends HTMLElement {
               ? `<span class="chip ok">${this.t("managed_on", { tv: esc(st.tv.title), v: esc(st.version) })}</span>`
               : st.state === "installed"
                 ? `<span class="chip warn">${this.t("installed_unmanaged", { tv: esc(st.tv.title), v: esc(st.version) })}</span>`
-                : "",
+                : st.state === "other"
+                  ? `<span class="chip">${this.t("other_variant", { tv: esc(st.tv.title), app: esc(st.app) })}</span>`
+                  : "",
           )
           .join("");
         let button;
         if (statuses.some((st) => st.state === "installed")) {
           button = `<button class="btn primary small" data-action="form-catalog" data-mode="takeover" data-key="${esc(g.id)}">${this.t("take_over")}</button>`;
-        } else if (statuses.length && statuses.every((st) => st.state === "managed")) {
+        } else if (statuses.length && statuses.every((st) => ["managed", "other"].includes(st.state))) {
           button = `<button class="btn small" data-action="tab" data-tab="tvs">${this.t("show")}</button>`;
         } else {
           button = `<button class="btn primary small" data-action="form-catalog" data-mode="add" data-key="${esc(g.id)}">${this.t("add_to_tv")}</button>`;
         }
-        const flags = [...new Set(g.entries.flatMap((x) => x.flags || []))].map((f) => `<span class="chip warn">${esc(this.t(`flag_${f}`))}</span>`).join("");
+        const flags = [...new Set(g.entries.flatMap((x) => x.flags || []))].map((f) => `<span class="chip warn">${esc(this._flag(f))}</span>`).join("");
         const versions = [...new Set(g.entries.map((x) => x.version).filter(Boolean))];
-        const minReq = g.entries.map((x) => x.required_version).filter(Boolean).sort((a, b) => parseFloat(a) - parseFloat(b))[0];
+        const minReq = g.entries.map((x) => x.required_version).filter(Boolean).sort(compareVersions)[0];
         const form = this._form?.kind === "catalog" && this._form.key === g.id ? this._catalogForm(g, statuses) : "";
-        const subtitle = g.entries.length > 1 ? this.t("variants", { n: g.entries.length }) : e.variant && e.variant !== e.name ? esc(e.variant) : "";
+        const shots = [...new Set(g.entries.flatMap((x) => x.screenshots || []))].slice(0, 4);
+        const subtitle = g.entries.length > 1 ? this.tn("variants", g.entries.length) : e.variant && e.variant !== e.name ? esc(e.variant) : "";
         return `<div class="card item">
           <div class="item-head">
             ${e.icon ? `<img class="app-icon big" src="${esc(e.icon)}" alt="" loading="lazy">` : `<div class="app-icon big ph"><ha-icon icon="mdi:application"></ha-icon></div>`}
-            <div><div class="app-name">${esc(g.name)}</div>${subtitle ? `<div class="muted small">${subtitle}</div>` : ""}</div>
+            <div><div class="app-name">${esc(g.name)} ${g.added && g.added >= newSince ? `<span class="chip ok">${this.t("new")}</span>` : ""}${e.repo_label ? `<span class="chip">${esc(e.repo_label)}</span>` : ""}</div>${subtitle ? `<div class="muted small">${subtitle}</div>` : ""}</div>
           </div>
           <div class="desc">${esc(e.description)}</div>
           <div class="meta"><span class="ver">${esc(versions.join(" / ") || "?")}</span>
-            ${minReq && this._catalog.platform === "tizen" ? `<span class="chip">${this.t("requires", { v: esc(minReq) })}</span>` : ""}
+            ${minReq ? `<span class="chip">${this.t("requires", { os: osName, v: esc(minReq) })}</span>` : ""}
+            ${g.downloads ? `<span class="chip">${this.t("downloads", { n: g.downloads.toLocaleString(this._hass?.language) })}</span>` : ""}
             ${g.entries.some((x) => x.cert_level === "partner") ? `<span class="chip warn">${this.t("partner")}</span>` : ""}${flags}</div>
           ${chips ? `<div class="meta">${chips}</div>` : ""}
+          ${shots.length ? this._details(`shots:${g.id}`, "shots", this.t("screenshots"), shots.map((u) => `<a href="${esc(u)}" target="_blank" rel="noreferrer"><img src="${esc(u)}" alt="" loading="lazy"></a>`).join("")) : ""}
           <div class="item-foot">
             ${e.repo ? `<a class="muted small" href="https://github.com/${esc(e.repo)}" target="_blank" rel="noreferrer">${esc(e.repo)}</a>` : "<span></span>"}
             ${form ? "" : button}
@@ -905,20 +1270,30 @@ class HaBrewPanel extends HTMLElement {
   _catalogForm(g, statuses) {
     const takeover = this._form.mode === "takeover";
     const candidates = statuses.filter(
-      (st) => (!st.tv.needs_certificate || st.tv.certificates.length) && (takeover ? st.state === "installed" : st.state !== "managed"),
+      (st) => (!st.tv.needs_certificate || st.tv.certificates.length) && st.state === (takeover ? "installed" : "none"),
     );
     if (!candidates.length) return statuses.length && statuses[0].tv.needs_certificate ? this._noCert(statuses[0].tv) : "";
     const current = candidates.find((st) => st.tv.entry_id === this._form.entry) || candidates[0];
+    const tv = current.tv;
+    const tooNew = (e) => e.required_version && tv.platform_version && compareVersions(tv.platform_version, e.required_version) < 0;
     const variants = takeover ? g.entries.filter((e) => e.package_id === current.package_id) : g.entries;
-    const label = (e) => `${esc(e.variant && e.variant !== e.name ? e.variant : e.name)} (${esc(e.version)}${e.required_version ? `, Tizen ≥ ${esc(e.required_version)}` : ""})`;
-    return `<form class="inline-form">
+    // offer a variant that runs on this TV first
+    const chosen = variants.find((e) => e.key === this._form.variant) || variants.find((e) => !tooNew(e)) || variants[0];
+    const label = (e) => `${esc(e.variant && e.variant !== e.name ? e.variant : e.name)} (${esc(e.version)}${e.required_version ? `, ${esc(tv.os_name)} ≥ ${esc(e.required_version)}` : ""})`;
+    const warnings = [
+      tooNew(chosen) ? this.t("too_old", { tv: esc(tv.title), os: esc(tv.os_name), v: esc(tv.platform_version), r: esc(chosen.required_version) }) : "",
+      chosen.cert_level === "partner" && tv.certificates.length && tv.certificates.every((c) => c.privilege === "Public") ? this.t("partner_warning") : "",
+    ].filter(Boolean);
+    return `<form class="inline-form" data-form="catalog:${esc(g.id)}:${takeover}">
       <input type="hidden" name="catalog_label" value="${esc(g.name)}">
-      ${takeover ? `<div class="hint form-hint">${this.t(current.tv.needs_certificate ? "takeover_hint" : "takeover_hint_webos")}</div>` : ""}
+      ${takeover ? `<div class="hint form-hint">${this.t(tv.needs_certificate ? "takeover_hint" : "takeover_hint_webos")}</div>` : ""}
       <label>${this.t("tv")}<select name="entry_id">${candidates
-        .map((st) => `<option value="${st.tv.entry_id}" ${st.tv.entry_id === current.tv.entry_id ? "selected" : ""}>${esc(st.tv.title)}</option>`)
+        .map((st) => `<option value="${st.tv.entry_id}" ${st.tv.entry_id === tv.entry_id ? "selected" : ""}>${esc(st.tv.title)}</option>`)
         .join("")}</select></label>
-      ${variants.length > 1 || takeover ? `<label>${this.t("variant")}<select name="catalog_key">${variants.map((e) => `<option value="${esc(e.key)}">${label(e)}</option>`).join("")}</select></label>` : `<input type="hidden" name="catalog_key" value="${esc(variants[0].key)}">`}
-      ${this._certSelect(current.tv)}
+      ${variants.length > 1 || takeover ? `<label>${this.t("variant")}<select name="catalog_key">${variants.map((e) => `<option value="${esc(e.key)}" ${e === chosen ? "selected" : ""}>${label(e)}</option>`).join("")}</select></label>` : `<input type="hidden" name="catalog_key" value="${esc(chosen.key)}">`}
+      ${this._certSelect(tv)}
+      ${warnings.map((w) => `<div class="hint warn form-hint">${w}</div>`).join("")}
+      ${this._settingsFields(chosen.user_settings)}
       ${this._formButtons(!takeover, takeover ? this.t("take_over") : null)}
     </form>`;
   }
@@ -941,9 +1316,9 @@ class HaBrewPanel extends HTMLElement {
                   const cls = days == null ? "" : days < 0 ? "err" : days < 30 ? "err" : days < 90 ? "warn-text" : "";
                   const used = tv.apps.filter((a) => a.certificate_id === c.id).map((a) => esc(a.title)).join(", ");
                   return `<div class="row cert">
-                    <div><div class="app-name">${esc(c.title)}</div><div class="muted small">${this.t(`cert_type_${c.cert_type}`)}</div></div>
+                    <div><div class="app-name">${esc(c.title)}</div><div class="muted small">${this.t(`cert_type_${c.cert_type}`)}${c.privilege ? ` · ${esc(c.privilege)}` : ""}</div></div>
                     <div class="small">${this.t("author")}: ${esc(c.author_cn || "?")}</div>
-                    <div class="small ${cls}">${this.t("expires")}: ${exp ? exp.toLocaleDateString() : "?"}${days != null ? ` (${days < 0 ? this.t("expired") : this.t("days_left", { d: days })})` : ""}</div>
+                    <div class="small ${cls}">${this.t("expires")}: ${exp ? this._date(exp) : "?"}${days != null ? ` (${days < 0 ? this.t("expired") : this.t("days_left", { d: days })})` : ""}</div>
                     <div class="muted small">${used}</div>
                   </div>`;
                 })
@@ -1029,7 +1404,21 @@ input, select { font: inherit; padding:8px 10px; border-radius:8px; border:1px s
 .item-foot a { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .credit { text-align:center; margin:18px 0; font-size:12px; }
 .credit a, a { color: var(--primary-color); }
-details.store summary { cursor:pointer; list-style:revert; }
+details summary { cursor:pointer; list-style:revert; }
+details.store { margin-top:18px; }
+details.store .section-title { margin:0; }
+details.shots { font-size:12px; color: var(--secondary-text-color); }
+details.shots img { width:100%; border-radius:8px; margin-top:8px; display:block; }
+.bulk { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.section-title .btn { text-transform:none; letter-spacing:0; }
+.ver.link { background:none; border:none; padding:0; cursor:pointer; color:inherit; text-decoration:underline dotted; text-underline-offset:3px; }
+.ver.link.new { color: var(--warning-color); }
+.notes { padding:10px 12px; margin-bottom:10px; border-radius:8px; background: var(--secondary-background-color); font-size:13px; }
+.notes-text { white-space:pre-wrap; overflow-wrap:anywhere; max-height:320px; overflow-y:auto; margin:6px 0; }
+.form-error { grid-column:1/-1; font-size:13px; }
+.inline-form label.wide { grid-column:1/-1; }
+.empty.wide { grid-column:1/-1; }
+.app-name .chip { font-weight:400; vertical-align:middle; }
 .form-hint { grid-column:1/-1; margin:0; }
 .empty { text-align:center; padding:40px 16px; color: var(--secondary-text-color); }
 .devmode { display:flex; align-items:center; gap:12px; margin-top:12px; padding:10px 12px; border-radius:8px; background: var(--secondary-background-color); }

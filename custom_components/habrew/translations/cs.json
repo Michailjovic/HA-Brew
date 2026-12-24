@@ -235,6 +235,18 @@
     },
     "platform_too_old": {
       "message": "Tento balíček vyžaduje {os} {required} nebo novější, televize má {os} {current}."
+    },
+    "settings_missing": {
+      "message": "Aplikace {app} nejdřív potřebuje vyplnit nastavení. Otevřete HA-Brew v postranní liště a klikněte na tužku u aplikace."
+    },
+    "settings_failed": {
+      "message": "Nastavení se nepodařilo zapsat do balíčku: {error}"
+    },
+    "install_unconfirmed": {
+      "message": "Televize balíček přijala, ale nehlásí novou verzi (očekávaná {expected}, televize hlásí {reported}). Zkuste to znovu; pokud se to opakuje, aplikaci odinstalujte a nainstalujte znovu."
+    },
+    "version_unavailable": {
+      "message": "Tato verze už v Home Assistantu není uložená."
     }
   },
   "options": {
@@ -250,14 +262,16 @@
           "wake_timeout": "Čekat na televizi (sekundy)",
           "ready_entity": "Televize je připravená, když je zapnutá entita",
           "turn_off_after": "Po aktualizaci televizi vypnout",
-          "turn_off_entity": "Entita pro vypnutí"
+          "turn_off_entity": "Entita pro vypnutí",
+          "extra_repos": "Další repozitáře"
         },
         "data_description": {
           "wake_entity": "Například media player z integrace Samsung TV Smart (samsungtv_smart) nebo LG webOS TV (webostv).",
           "broadcast_address": "Prázdné = 255.255.255.255.",
           "turn_off_after": "HA-Brew televizi vypne jen tehdy, když ji sám zapnul a televize pak hlásí novou verzi, a to 30 sekund po poslední instalaci. Když se aktualizace nepovede, televize zůstane zapnutá. Po spuštění aplikace nikdy.",
           "turn_off_entity": "Přehrávač, který umí televizi vypnout, např. z integrace LG webOS TV (webostv) nebo Samsung TV Smart, ne přehrávač YouTube nebo Cast. Prázdné = entita pro probuzení.",
-          "ready_entity": "Nepovinné. Po probuzení HA-Brew počká, až bude tato entita zapnutá (např. přehrávač LG webOS TV) a televize odpoví. Prázdné = přehrávač zvolený níže nebo pro probuzení."
+          "ready_entity": "Nepovinné. Po probuzení HA-Brew počká, až bude tato entita zapnutá (např. přehrávač LG webOS TV) a televize odpoví. Prázdné = přehrávač zvolený níže nebo pro probuzení.",
+          "extra_repos": "Jen LG. Adresy dalších repozitářů pro Homebrew Channel (apps.json). Jejich aplikace se objeví v katalogu. Přidávejte jen repozitáře, kterým věříte: jejich balíčky poběží ve vaší televizi."
         }
       }
     },
@@ -266,13 +280,24 @@
       "entity_required": "Vyber entitu.",
       "turn_off_needs_wake": "Vypnutí funguje jen spolu s nastaveným probuzením.",
       "turn_off_entity_required": "Vyberte přehrávač, spínač nebo ovladač, který umí televizi vypnout.",
-      "entity_cannot_turn_off": "Tento přehrávač neumí televizi vypnout. U LG použijte přehrávač z integrace LG webOS TV."
+      "entity_cannot_turn_off": "Tento přehrávač neumí televizi vypnout. U LG použijte přehrávač z integrace LG webOS TV.",
+      "invalid_repo_url": "Adresa musí začínat https.",
+      "repo_unavailable": "Repozitář se nepodařilo načíst.",
+      "repo_empty": "Repozitář neobsahuje žádnou aplikaci, kterou by HA-Brew uměl nainstalovat."
     }
   },
   "issues": {
     "devmode_expiring": {
       "title": "Na {tv} končí Developer Mode",
       "description": "V relaci Developer Mode zbývá zhruba {hours} hodin. Až vyprší, televize smaže všechny aplikace nainstalované přes Developer Mode (Homebrew Channel, Nuvio, …). HA-Brew relaci prodlužuje jednou denně automaticky, to se nepovedlo ({error}).\n\nZapni televizi, otevři aplikaci **Developer Mode** a dej **Extend**, nebo na stránce zařízení stiskni **Prodloužit Developer Mode**. Pokud aplikace ukazuje vypnutý Dev Mode, přihlas se znovu a zapni ho."
+    },
+    "certificate_expiring": {
+      "title": "Certifikát {certificate} brzy vyprší",
+      "description": "Podpisový certifikát **{certificate}** televize {tv} vyprší {date} (zbývá dní: {days}). Nainstalované aplikace poběží dál, ale televize může odmítnout aktualizace podepsané prošlým certifikátem.\n\nVytvořte nový certifikát (*HA-Brew → {tv} → Přidat certifikát*) a v panelu HA-Brew ho vyberte u svých aplikací (ikona tužky). Pokud pak televize aktualizaci odmítne kvůli autorskému certifikátu, panel nabídne odinstalaci a novou instalaci."
+    },
+    "certificate_expired": {
+      "title": "Certifikát {certificate} vypršel",
+      "description": "Podpisový certifikát **{certificate}** televize {tv} vypršel {date}. Televize může odmítnout aktualizace, které jsou jím podepsané.\n\nVytvořte nový certifikát (*HA-Brew → {tv} → Přidat certifikát*) a v panelu HA-Brew ho vyberte u svých aplikací (ikona tužky). Pokud pak televize aktualizaci odmítne kvůli autorskému certifikátu, panel nabídne odinstalaci a novou instalaci."
     }
   },
   "entity": {

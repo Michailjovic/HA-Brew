@@ -13,7 +13,7 @@ from pathlib import Path
 from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN
-from .drivers.tizen import SigningProfile
+from .drivers.tizen import CertificateError, SigningProfile
 from .drivers.tizen.signing import load_profile_dir
 
 
@@ -42,6 +42,17 @@ def write_cert_files(path: Path, files: dict[str, bytes]) -> None:
 def load_profile(hass: HomeAssistant, entry_id: str, cert_id: str) -> SigningProfile:
     """Load a stored signing profile (executor)."""
     return load_profile_dir(cert_dir(hass, entry_id, cert_id))
+
+
+def read_privileges(hass: HomeAssistant, entry_id: str, cert_ids: dict[str, str]) -> dict[str, str]:
+    """Public | Partner for each certificate subentry that can be read (executor)."""
+    out: dict[str, str] = {}
+    for subentry_id, cert_id in cert_ids.items():
+        try:
+            out[subentry_id] = load_profile(hass, entry_id, cert_id).privilege
+        except (OSError, ValueError, CertificateError):
+            out[subentry_id] = ""
+    return out
 
 
 def remove_orphans(hass: HomeAssistant, entry_id: str, valid_cert_ids: set[str]) -> None:

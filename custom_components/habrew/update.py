@@ -60,8 +60,7 @@ class HabrewAppUpdate(CoordinatorEntity[HabrewCoordinator], UpdateEntity):
 
     @property
     def installed_version(self) -> str | None:
-        app = self.coordinator.installed_app(self._subentry.subentry_id)
-        return app.version if app else None
+        return self.coordinator.installed_version(self._subentry.subentry_id)
 
     @property
     def latest_version(self) -> str | None:
@@ -94,7 +93,10 @@ class HabrewAppUpdate(CoordinatorEntity[HabrewCoordinator], UpdateEntity):
         release = self._release
         cert = self.coordinator.config_entry.subentries.get(self._subentry.data.get(CONF_CERTIFICATE, ""))
         return {
+            "app_key": self._subentry.subentry_id,  # pairs the entities of one app (dashboard card)
             "tv_reachable": self.coordinator.data.reachable,
+            "missing_on_tv": self.coordinator.is_missing(self._subentry.subentry_id),
+            "pinned": self.coordinator.is_pinned(self._subentry.subentry_id),
             "source": self._subentry.data.get(CONF_SOURCE, SOURCE_GITHUB),
             "repository": self._subentry.data.get(CONF_REPO),
             "asset_pattern": self._subentry.data.get(CONF_ASSET_PATTERN),

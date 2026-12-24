@@ -13,7 +13,7 @@ You set it up once. After that no PC is needed.
 
 ![HA-Brew panel](docs/panel.png)
 
-> **Status: early preview (0.4.x).** Samsung Tizen and LG webOS (without root).
+> **Status: early preview (0.9.x).** Samsung Tizen and LG webOS (without root).
 > 🇨🇿 [Návod v češtině](docs/installation.cs.md)
 
 ---
@@ -140,6 +140,8 @@ Paste the path into the address bar of Windows Explorer to open the folder.
 
 **From any GitHub repository:** in the panel **TVs → Add from GitHub**, enter the repository (e.g. `NuvioMedia/NuvioTVSmart`) and the release file pattern (`\.wgt$`).
 
+**Apps with settings:** some apps (Haven, Immich TV, UniFi Cameras …) need a server address, API key or token. The form asks for them, and HA-Brew writes them into the package before every install. The values stay in your Home Assistant.
+
 Each app now has:
 
 - `update.<tv>_<app>`: when a new version is released, it shows up under **Settings → Updates**,
@@ -191,7 +193,27 @@ If renewal fails or less than 7 days are left, a repair appears in Settings. If 
 
 - **TVs**: each app with installed and available version. Install, update, reinstall, launch (▶), stop managing or uninstall from the TV. Apps installed some other way can be taken over with **Manage**.
 - **Catalog**: Samsung: ~200 apps from the [Apps2Samsung catalog](https://github.com/Apps2Samsung/tizen-community-packages); LG: the [webOS Homebrew repository](https://repo.webosbrew.org). Search, categories, root filter, warnings (closed source, Partner certificate …). Downloads are checked against the catalog's SHA-256.
+- **Edit** (pencil): another certificate, GitHub repository or file pattern, the app's settings, or a fixed **version** (a GitHub release or the previously installed package). After changing the certificate or settings, install the app again.
+- **Update all** and **Restore missing apps** (e.g. after LG Developer Mode expired) install several apps one after another.
+- Click the available version to read what's new.
 - **Certificates** (Samsung): certificates per TV, expiry and which apps use them.
+
+### Dashboard card
+
+Add a card to any dashboard and choose **HA-Brew: TV apps**. It shows the apps of one or all TVs, starts them with a tap and installs updates. No resource has to be added. In YAML:
+
+```yaml
+type: custom:ha-brew-card
+title: TV            # optional
+show_versions: true
+show_updates: true
+```
+
+To show only one TV, choose it in the card's visual editor. The card also works for users who are not administrators.
+
+### More LG repositories
+
+*Settings → Devices & services → HA-Brew → Configure* (LG TV) → **Additional repositories**: the address of an `apps.json` in Homebrew Channel format, e.g. `https://raw.githubusercontent.com/NuvioMedia/NuvioTVWebOS/main/webosbrew/apps.json`. Its apps then appear in the catalog. Add only repositories you trust.
 
 ### Waking up the TV (and turning it off again)
 
@@ -248,6 +270,8 @@ mode: single
 | The panel or a new option is missing after an update | Restart Home Assistant, then **Ctrl + F5** in the browser. In the mobile app: *Settings → Companion app → Debugging → Reset frontend cache*. |
 | Samsung: *cannot connect* | TV on? Developer Mode on? Host PC IP = Home Assistant's IP? Restart the TV after changing it. |
 | Samsung: the TV refuses an update (*author certificate*) | The app was installed with a different certificate. Upload that one, or use **Uninstall and install again** (deletes the app's data). |
+| *does not report the new version* | The TV accepted the package but kept the old version. Try again; if it repeats, uninstall the app and install it again. |
+| *needs its settings first* | Press the pencil next to the app and fill in its settings. |
 | Samsung: nothing happens after the sign-in | The computer must reach Home Assistant at the address in the command. Port 4794 must be free (close Tizen Studio). |
 | LG: *authentication failed* | Developer Mode was reset. Switch Key Server on and enter the new passphrase when Home Assistant asks. |
 
@@ -268,6 +292,7 @@ mode: single
 - [x] Samsung certificates from Home Assistant (Samsung account)
 - [x] LG webOS: SSH install, Developer Mode renewal, webOS Homebrew catalog
 - [ ] Native `.tpk` packages
+- [x] App settings, version choice, restoring lost apps, dashboard card
 - [ ] Certificate renewal helper
 
 ### Credits

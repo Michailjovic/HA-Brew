@@ -107,6 +107,7 @@ Buď v **panelu HA-Brew** (postranní lišta):
 
 - Záložka **Televize** → **Další aplikace v televizi**: aplikace, které už v televizi jsou. **Převzít do správy** je přidá, pokud jsou v katalogu nebo jde o známou aplikaci (Nuvio TV).
 - Záložka **Katalog**: asi 200 komunitních aplikací. **Přidat do TV** → vyberte televizi a certifikát → případně *Rovnou nainstalovat*.
+- Některé aplikace (Haven, Immich TV, UniFi Cameras …) potřebují **nastavení**: adresu serveru, API klíč nebo token. Formulář si o ně řekne a HA-Brew je zapíše do balíčku před každou instalací. Hodnoty zůstávají v Home Assistantu.
 - **Přidat z GitHubu** na kartě televize: libovolný repozitář, který má v release soubory `.wgt`.
 
 Nebo na stránce integrace: **Přidat aplikaci** → předvolba (Nuvio TV) nebo GitHub repozitář → certifikát.
@@ -151,6 +152,7 @@ HA-Brew si jednou stáhne klíč Developer Mode a ověří ho. **Key Server** pa
 
 - **Panel HA-Brew → Televize**: aplikace nainstalované přes Homebrew Channel jsou v sekci *Další aplikace v televizi*. **Převzít do správy** je přidá. Nuvio TV a YouTube AdFree jsou předvyplněné, stačí jedno kliknutí. Aktualizace se nainstaluje přes stávající aplikaci a data zůstanou.
 - Záložka **Katalog** → **LG**: [repozitář webOS Homebrew](https://repo.webosbrew.org). Aplikace označené *vyžaduje root* na televizi bez rootu nefungují.
+- **Další repozitáře**: na stránce integrace dejte u LG televize **Konfigurovat** a přidejte adresu `apps.json` ve formátu Homebrew Channel. Přidávejte jen repozitáře, kterým věříte.
 - **Přidat z GitHubu**: libovolný repozitář, který má v release soubory `.ipk`.
 - Na stránce integrace: **Přidat aplikaci** → Nuvio TV, YouTube AdFree nebo GitHub.
 
@@ -168,9 +170,16 @@ LG ukončí relaci Developer Mode po 1000 hodinách a televize pak **smaže vše
 
 - Každá aplikace má entitu `update.<televize>_<aplikace>`. Nové verze se objeví v **Nastavení → Aktualizace** spolu s ostatními aktualizacemi Home Assistantu. **Instalovat** aplikaci aktualizuje.
 - Panel HA-Brew ukazuje všechny aplikace s nainstalovanou a dostupnou verzí a umí je instalovat, spouštět (▶) a odebírat.
+- **Tužka** u aplikace mění certifikát, repozitář, nastavení aplikace nebo **verzi**: aplikaci lze nechat na vybraném vydání z GitHubu nebo vrátit na předchozí nainstalovaný balíček. Změna certifikátu a nastavení se projeví po nové instalaci.
+- **Aktualizovat vše** a **Obnovit chybějící aplikace** (třeba po vypršení Developer Mode na LG) nainstalují víc aplikací po sobě.
+- Kliknutím na dostupnou verzi zobrazíte, co je nového.
 - Při odebrání aplikace (🗑) si vyberete **Jen přestat spravovat** (aplikace v televizi zůstane) nebo **Odinstalovat z TV**.
 - Každá aplikace má tlačítko `button.<televize>_launch_<aplikace>` (v češtině „Spustit …“), které ji v televizi spustí. Hodí se do automatizací, třeba „po zapnutí televize spustit launcher“. Když je nastavené probouzení, televizi nejdřív zapne.
 - Televize Samsung mají senzor `sensor.<televize>_active_app` („Aktivní aplikace“): název aplikace z HA-Brew, která je na obrazovce, **Jiná aplikace** (Samsung Home, Netflix, HDMI …) nebo **Vypnuto**, když televize neodpovídá. Atribut `running` vypisuje aplikace z HA-Brew, které běží na pozadí. U LG ukazuje aktuální aplikaci už vestavěná integrace LG webOS (zdroj přehrávače).
+
+### Karta na dashboard
+
+Na dashboardu přidejte kartu **HA-Brew: aplikace v TV** (`custom:ha-brew-card`). Ukazuje aplikace jedné nebo všech televizí, klepnutím je spustí a nainstaluje aktualizace. Žádný zdroj (resource) se nepřidává a karta funguje i uživatelům, kteří nejsou administrátoři.
 
 ### Zapnutí televize kvůli aktualizaci
 
@@ -199,6 +208,8 @@ HA-Brew pak na televizi čeká až 60 sekund.
 | Vytvoření certifikátu: příliš mnoho požadavků | Samsung omezuje, jak často lze certifikáty vydávat. Zkuste to za hodinu. |
 | Vytvoření certifikátu: dialog pořád čeká | Příkaz musí běžet na počítači ve stejné síti jako Home Assistant a přihlášení v otevřeném prohlížeči je potřeba dokončit. Windows: když se okno hned zavřelo, je obsazený port 4794 (Tizen Studio). |
 | Tento balíček vyžaduje Tizen X nebo novější | Aplikace vaši verzi Tizenu nepodporuje. |
+| Aplikace nejdřív potřebuje vyplnit nastavení | Klikněte u aplikace na tužku a vyplňte nastavení (adresa serveru, klíč …). |
+| Televize nehlásí novou verzi | Televize balíček přijala, ale nechala starou verzi. Zkuste to znovu; pokud se to opakuje, aplikaci odinstalujte a nainstalujte znovu. |
 | Televize není dostupná | Televize je vypnutá a není nastavené probuzení, Developer Mode je vypnutý nebo (Samsung) se změnila Host PC IP. |
 | Televize aplikaci neodinstalovala | Některé televize Samsung od roku 2021 příkaz k odinstalaci ignorují. Odstraňte aplikaci přímo v televizi: *Aplikace* → vyberte ji → *Odstranit*. |
 | Upozornění na Developer Mode v Opravách (LG) | Zapněte televizi, otevřete Developer Mode a dejte *Extend*, nebo v Home Assistantu stiskněte **Prodloužit Developer Mode**. Pokud je Dev Mode vypnutý, přihlaste se znovu a zapněte ho. |

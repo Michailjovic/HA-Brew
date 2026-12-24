@@ -97,4 +97,5 @@ class ActiveAppSensor(CoordinatorEntity[ActiveAppCoordinator], SensorEntity):
         return {
             "running": [self._titles[s] for s in running if s in self._titles],
             "app_id": self.coordinator.main.app_id(visible) if visible else None,
+            "active_app_key": visible,  # pairs with app_key of the app's entities (dashboard card)
         }

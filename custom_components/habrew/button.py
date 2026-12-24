@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import EntityCategory
@@ -41,6 +43,10 @@ class LaunchButton(CoordinatorEntity[HabrewCoordinator], ButtonEntity):
         self._attr_unique_id = f"{entry.entry_id}_{subentry.subentry_id}_launch"
         self._attr_translation_placeholders = {"app": subentry.title}
         self._attr_device_info = tv_device_info(entry)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"app_key": self._subentry_id}
 
     async def async_press(self) -> None:
         app_id = self.coordinator.app_id(self._subentry_id)

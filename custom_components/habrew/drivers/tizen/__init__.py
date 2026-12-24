@@ -18,6 +18,7 @@ from .signing import (
     load_tizenbrew_config,
     resign_wgt,
 )
+from .user_settings import UserSettingsError, apply_settings, missing_settings, validate_settings
 from .wgt import WgtMetadata, read_wgt_metadata
 
 __all__ = [
@@ -31,11 +32,15 @@ __all__ = [
     "TizenDeviceInfo",
     "TizenInstallError",
     "TizenLaunchError",
+    "UserSettingsError",
     "WgtMetadata",
+    "apply_settings",
     "load_p12_pair",
     "load_profile_dir",
     "load_tizenbrew_config",
+    "missing_settings",
     "parse_vd_applist",
     "read_wgt_metadata",
     "resign_wgt",
+    "validate_settings",
 ]

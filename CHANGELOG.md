@@ -4,6 +4,34 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - 2026-12-24
+
+### Added
+- **App settings**: catalog apps that need a server address, API key or token (Haven, Immich TV, UniFi Cameras, Settle …) show a form. HA-Brew writes the values into the package before signing it, for every update again. They are stored in Home Assistant only and removed from diagnostics.
+- **Edit a managed app** (pencil icon): name, certificate, GitHub repository, file pattern, pre-releases, app settings, version.
+- **Stay on or go back to a version**: any of the last GitHub releases, or the previously installed package, which HA-Brew now keeps.
+- **Restore missing apps**: when apps that were on the TV are gone (LG Developer Mode expired, TV reset), one button installs them again. **Update all** installs all updates of a TV.
+- **Dashboard card** `custom:ha-brew-card`: launch apps, see and install updates. Loaded by the integration, no dashboard resource needed; works for users who are not administrators.
+- LG: **additional repositories** (Homebrew Channel format) under *Configure*.
+- Repair notice 30 days before a certificate in use expires.
+- Catalog: sort by newest or most downloaded, screenshots, *new* label, categories and minimum webOS version for LG apps, warning when an app asks for a Partner certificate and yours is Public.
+- Release notes in the panel (click the available version).
+- GitHub downloads are checked against the SHA-256 GitHub publishes.
+
+### Changed
+- An update of an app whose required settings are not filled in is refused, so it cannot wipe values another tool wrote into the installed copy.
+- Adding, editing or removing an app while another one is being installed waits for that install to finish.
+
+### Fixed
+- An install the TV accepted without changing the version was shown as up to date (and the TV turned off). HA-Brew now compares the version inside the package with what the TV reports and shows an error.
+- The TV was not turned off again after uninstalling a managed app.
+- 19 Samsung catalog files were hidden because they shared a key with another variant (e.g. Jellyfin 10.11 and 12, YouTube for Tizen 5.0 and 5.5). Apps you already manage keep their variant.
+- Jellyfin builds never offered an update: they all report version 0.1.0. The version of the web client is used now.
+- A GitHub timeout made all entities of the TV unavailable.
+- A failing catalog no longer blocks the panel; the last copy is used.
+- A stable release hidden behind many pre-releases was not found.
+- Panel: empty LG catalog after choosing a Samsung category; the first click after typing in the search was lost; a form took over values from the form opened before; the certificate was lost when choosing another TV; stuck progress after a failed install; sections closing by themselves; 1.9.0 shown as newer than 1.10.0; missing labels.
+
 ## [0.6.1] - 2026-12-12
 
 ### Changed

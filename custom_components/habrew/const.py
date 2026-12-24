@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Final
 
 DOMAIN: Final = "habrew"
-VERSION: Final = "0.6.1"
+VERSION: Final = "0.9.0"
 USER_AGENT: Final = f"HA-Brew/{VERSION}"
 
 PLATFORM_TIZEN: Final = "tizen"
@@ -52,6 +52,13 @@ CONF_REPO: Final = "repo"
 CONF_ASSET_PATTERN: Final = "asset_pattern"
 CONF_CERTIFICATE: Final = "certificate"
 CONF_PRERELEASES: Final = "include_prereleases"
+CONF_SETTINGS: Final = "settings"  # values written into the package (server address, API key …)
+CONF_PIN: Final = "pin"  # stay on one version: PIN_TAG + release tag, or PIN_LOCAL + version
+PIN_TAG: Final = "tag:"  # a GitHub release
+PIN_LOCAL: Final = "local:"  # the package kept from an earlier install
+
+# LG options
+CONF_EXTRA_REPOS: Final = "extra_repos"
 
 # TV options (wake-up)
 CONF_WAKE_METHOD: Final = "wake_method"
@@ -71,6 +78,10 @@ CONF_TURN_OFF_ENTITY: Final = "turn_off_entity"
 TURN_OFF_DOMAINS: Final = ("media_player", "switch", "remote")
 TURN_OFF_DELAY: Final = 30  # seconds after the last confirmed install before the TV is turned off again
 
+CONFIRM_ATTEMPTS: Final = 3  # how often the app list is read to confirm an install
+CONFIRM_DELAY: Final = 4  # seconds between those reads
+CERT_WARN_DAYS: Final = 30
+
 UPDATE_INTERVAL: Final = timedelta(minutes=30)
 TV_TIMEOUT: Final = 6
 
@@ -78,4 +89,5 @@ STORAGE_VERSION: Final = 1
 
 PANEL_URL: Final = "ha-brew"
 PANEL_COMPONENT: Final = "ha-brew-panel"
+CARD_FILE: Final = "ha-brew-card.js"
 STATIC_URL: Final = "/habrew_static"

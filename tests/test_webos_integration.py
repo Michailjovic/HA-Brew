@@ -344,3 +344,25 @@ async def test_uninstall_and_diagnostics(hass: HomeAssistant, lg, hass_ws_client
     assert res["success"], res
     assert "org.webosbrew.hbchannel" not in webos_tv.apps
     assert "app1" in entry.subentries
+
+
+async def test_additional_repository_option(hass: HomeAssistant, lg, hass_ws_client) -> None:
+    """A repository is checked before it is saved; its apps then show up in the LG catalog."""
+    from custom_components.habrew.catalog import CatalogClient, CatalogError
+
+    entry, *_ = lg
+    url = "https://raw.githubusercontent.com/NuvioMedia/NuvioTVWebOS/main/webosbrew/apps.json"
+    base = {"wake_method": "none", "wake_timeout": 60, "turn_off_after": False}
+
+    async def submit(repos: list[str]):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        return await hass.config_entries.options.async_configure(result["flow_id"], {**base, "extra_repos": repos})
+
+    assert (await submit(["http://x/apps.json"]))["errors"] == {"extra_repos": "invalid_repo_url"}
+    with patch.object(CatalogClient, "get", side_effect=CatalogError("404")):
+        assert (await submit([url]))["errors"] == {"extra_repos": "repo_unavailable"}
+    with patch.object(CatalogClient, "get", return_value=parse_webosbrew(webosbrew_listing(b"x"), url)):
+        assert (await submit([url]))["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+    assert entry.options["extra_repos"] == [url]
+    assert list(hass.data["habrew"]["catalog_webos"].extra) == [url]

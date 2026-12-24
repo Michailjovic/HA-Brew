@@ -6,6 +6,7 @@ import logging
 import re
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import quote
 
 import aiohttp
 
@@ -34,6 +35,8 @@ class ReleaseAsset:
     release_url: str
     release_notes: str
     prerelease: bool
+    sha256: str = ""
+    published: str = ""
 
 
 class GitHubClient:
@@ -57,7 +60,7 @@ class GitHubClient:
                     return cached[1]
                 if resp.status == 404:
                     raise GitHubError(f"Repository or release not found: {url}")
-                if resp.status == 403 and resp.headers.get("X-RateLimit-Remaining") == "0":
+                if resp.status in (403, 429) and resp.headers.get("X-RateLimit-Remaining") == "0":
                     raise GitHubError("GitHub API rate limit exceeded")
                 if resp.status >= 400:
                     raise GitHubError(f"GitHub returned HTTP {resp.status} for {url}")
@@ -65,31 +68,58 @@ class GitHubClient:
                 if etag := resp.headers.get("ETag"):
                     self._etag_cache[url] = (etag, data)
                 return data
-        except aiohttp.ClientError as err:
-            raise GitHubError(f"Cannot reach GitHub: {err}") from err
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise GitHubError(f"Cannot reach GitHub: {str(err) or 'timeout'}") from err
+
+    @staticmethod
+    def _asset(repo: str, release: dict[str, Any], rx: re.Pattern[str]) -> ReleaseAsset | None:
+        for asset in release.get("assets", []):
+            if rx.search(asset["name"]):
+                digest = asset.get("digest") or ""
+                return ReleaseAsset(
+                    repo=repo,
+                    tag=release.get("tag_name", ""),
+                    name=asset["name"],
+                    url=asset["browser_download_url"],
+                    size=asset.get("size", 0),
+                    release_url=release.get("html_url", ""),
+                    release_notes=release.get("body") or "",
+                    prerelease=bool(release.get("prerelease")),
+                    sha256=digest.removeprefix("sha256:").lower() if digest.startswith("sha256:") else "",
+                    published=release.get("published_at") or "",
+                )
+        return None
+
+    async def assets(self, repo: str, pattern: str, include_prereleases: bool = False) -> list[ReleaseAsset]:
+        """Matching assets of the last releases, newest first."""
+        rx = re.compile(pattern)
+        releases = await self._get_json(f"{API}/repos/{repo}/releases?per_page=30")
+        if not isinstance(releases, list) or not releases:
+            raise GitHubError(f"{repo} has no releases")
+        if not include_prereleases and all(r.get("draft") or r.get("prerelease") for r in releases):
+            # a project with many pre-releases: the stable one is further back
+            releases = [await self._get_json(f"{API}/repos/{repo}/releases/latest")]
+        return [
+            asset
+            for release in releases
+            if not release.get("draft") and (include_prereleases or not release.get("prerelease"))
+            if (asset := self._asset(repo, release, rx))
+        ]
 
     async def latest_asset(self, repo: str, pattern: str, include_prereleases: bool = False) -> ReleaseAsset:
         """Return the newest release (optionally including pre-releases) with a matching asset."""
-        rx = re.compile(pattern)
-        releases = await self._get_json(f"{API}/repos/{repo}/releases?per_page=10")
-        if not isinstance(releases, list) or not releases:
-            raise GitHubError(f"{repo} has no releases")
-        for release in releases:
-            if release.get("draft") or (release.get("prerelease") and not include_prereleases):
-                continue
-            for asset in release.get("assets", []):
-                if rx.search(asset["name"]):
-                    return ReleaseAsset(
-                        repo=repo,
-                        tag=release.get("tag_name", ""),
-                        name=asset["name"],
-                        url=asset["browser_download_url"],
-                        size=asset.get("size", 0),
-                        release_url=release.get("html_url", ""),
-                        release_notes=release.get("body") or "",
-                        prerelease=bool(release.get("prerelease")),
-                    )
-        raise NoMatchingAsset(f"No release asset in {repo} matches /{pattern}/")
+        assets = await self.assets(repo, pattern, include_prereleases)
+        if not assets:
+            raise NoMatchingAsset(f"No release asset in {repo} matches /{pattern}/")
+        return assets[0]
+
+    async def asset_by_tag(self, repo: str, pattern: str, tag: str) -> ReleaseAsset:
+        """The matching asset of one particular release."""
+        release = await self._get_json(f"{API}/repos/{repo}/releases/tags/{quote(tag, safe='')}")
+        asset = self._asset(repo, release, re.compile(pattern))
+        if asset is None:
+            raise NoMatchingAsset(f"Release {tag} of {repo} has no asset matching /{pattern}/")
+        return asset
 
     async def download(self, url: str, max_size: int = 200 * 1024 * 1024) -> bytes:
         headers = {"User-Agent": self._headers["User-Agent"], "Accept": "application/octet-stream"}
@@ -103,5 +133,5 @@ class GitHubClient:
                     if len(data) > max_size:
                         raise GitHubError("Asset is unexpectedly large")
                 return bytes(data)
-        except aiohttp.ClientError as err:
-            raise GitHubError(f"Download failed: {err}") from err
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise GitHubError(f"Download failed: {str(err) or 'timeout'}") from err

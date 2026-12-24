@@ -7,6 +7,7 @@ import logging
 import re
 import uuid
 from collections.abc import Mapping
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +44,7 @@ from homeassistant.helpers.selector import (
 )
 
 from . import certificates, samsung_login
+from .catalog import CatalogClient, CatalogError, parse_webosbrew
 from .const import (
     CERT_TYPE_P12,
     CERT_TYPE_SAMSUNG,
@@ -61,6 +63,7 @@ from .const import (
     CONF_DUIDS,
     CONF_EXPIRES,
     CONF_EXTRA_DUIDS,
+    CONF_EXTRA_REPOS,
     CONF_MAC,
     CONF_PASSPHRASE,
     CONF_PLATFORM,
@@ -92,6 +95,7 @@ from .const import (
     WAKE_NONE,
     WAKE_WOL,
 )
+from .coordinator import get_github_client
 from .drivers.base import DeviceAuthError, DeviceConnectError, DeviceError
 from .drivers.tizen import (
     CertificateError,
@@ -104,7 +108,7 @@ from .drivers.tizen import (
 )
 from .drivers.webos import WebosDevice, WebosDeviceInfo, fetch_key, load_key
 from .drivers.wol import normalize_mac
-from .github import GitHubClient, GitHubError, NoMatchingAsset
+from .github import GitHubError, NoMatchingAsset
 from .platforms import spec_for
 from .presets import PRESETS, presets_for
 
@@ -280,8 +284,24 @@ def _can_turn_off(hass: HomeAssistant, entity_id: str) -> bool:
 class HabrewOptionsFlow(OptionsFlow):
     """How to wake the TV before installing or launching apps, and whether to turn it off afterwards."""
 
+    async def _async_check_repos(self, urls: list[str]) -> str | None:
+        """Error key if one of the additional repositories cannot be used."""
+        session = async_get_clientsession(self.hass)
+        for url in urls:
+            if not url.startswith("https://"):
+                return "invalid_repo_url"
+            try:
+                catalog = await CatalogClient(session, USER_AGENT, url, partial(parse_webosbrew, base_url=url)).get()
+            except CatalogError as err:
+                _LOGGER.debug("Repository %s: %s", url, err)
+                return "repo_unavailable"
+            if not catalog.entries:
+                return "repo_empty"
+        return None
+
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
+        webos = spec_for(self.config_entry.data).key == PLATFORM_WEBOS
         if user_input is not None:
             method = user_input[CONF_WAKE_METHOD]
             data: dict[str, Any] = {
@@ -303,6 +323,10 @@ class HabrewOptionsFlow(OptionsFlow):
             data[CONF_TURN_OFF] = bool(user_input.get(CONF_TURN_OFF))
             if off_entity := user_input.get(CONF_TURN_OFF_ENTITY):
                 data[CONF_TURN_OFF_ENTITY] = off_entity
+            if webos and (repos := [u.strip() for u in user_input.get(CONF_EXTRA_REPOS) or [] if u.strip()]):
+                data[CONF_EXTRA_REPOS] = list(dict.fromkeys(repos))
+                if error := await self._async_check_repos(data[CONF_EXTRA_REPOS]):
+                    errors[CONF_EXTRA_REPOS] = error
             if data[CONF_TURN_OFF]:
                 fallback = data.get(CONF_WAKE_ENTITY) if method == WAKE_ENTITY else None
                 target = off_entity or fallback
@@ -316,37 +340,39 @@ class HabrewOptionsFlow(OptionsFlow):
                 return self.async_create_entry(data=data)
 
         current = {**self.config_entry.options, **(user_input or {})}
-        schema = vol.Schema(
-            {
-                vol.Required(CONF_WAKE_METHOD, default=WAKE_NONE): SelectSelector(
-                    SelectSelectorConfig(
-                        options=[WAKE_NONE, WAKE_WOL, WAKE_ENTITY],
-                        translation_key="wake_method",
-                        mode=SelectSelectorMode.LIST,
-                    )
-                ),
-                vol.Optional(CONF_MAC): str,
-                vol.Optional(CONF_BROADCAST): str,
-                vol.Optional(CONF_WAKE_ENTITY): EntitySelector(
-                    EntitySelectorConfig(domain=["media_player", "switch", "button", "script", "remote"])
-                ),
-                vol.Required(CONF_WAKE_TIMEOUT, default=DEFAULT_WAKE_TIMEOUT): NumberSelector(
-                    NumberSelectorConfig(
-                        min=10,
-                        max=300,
-                        step=5,
-                        unit_of_measurement="s",
-                        mode=NumberSelectorMode.BOX,
-                    )
-                ),
-                vol.Optional(CONF_READY_ENTITY): EntitySelector(EntitySelectorConfig(domain=list(READY_DOMAINS))),
-                vol.Required(CONF_TURN_OFF, default=False): BooleanSelector(),
-                vol.Optional(CONF_TURN_OFF_ENTITY): EntitySelector(EntitySelectorConfig(domain=list(TURN_OFF_DOMAINS))),
-            }
-        )
+        fields: dict[Any, Any] = {
+            vol.Required(CONF_WAKE_METHOD, default=WAKE_NONE): SelectSelector(
+                SelectSelectorConfig(
+                    options=[WAKE_NONE, WAKE_WOL, WAKE_ENTITY],
+                    translation_key="wake_method",
+                    mode=SelectSelectorMode.LIST,
+                )
+            ),
+            vol.Optional(CONF_MAC): str,
+            vol.Optional(CONF_BROADCAST): str,
+            vol.Optional(CONF_WAKE_ENTITY): EntitySelector(
+                EntitySelectorConfig(domain=["media_player", "switch", "button", "script", "remote"])
+            ),
+            vol.Required(CONF_WAKE_TIMEOUT, default=DEFAULT_WAKE_TIMEOUT): NumberSelector(
+                NumberSelectorConfig(
+                    min=10,
+                    max=300,
+                    step=5,
+                    unit_of_measurement="s",
+                    mode=NumberSelectorMode.BOX,
+                )
+            ),
+            vol.Optional(CONF_READY_ENTITY): EntitySelector(EntitySelectorConfig(domain=list(READY_DOMAINS))),
+            vol.Required(CONF_TURN_OFF, default=False): BooleanSelector(),
+            vol.Optional(CONF_TURN_OFF_ENTITY): EntitySelector(EntitySelectorConfig(domain=list(TURN_OFF_DOMAINS))),
+        }
+        if webos:
+            fields[vol.Optional(CONF_EXTRA_REPOS)] = TextSelector(
+                TextSelectorConfig(type=TextSelectorType.URL, multiple=True)
+            )
         return self.async_show_form(
             step_id="init",
-            data_schema=self.add_suggested_values_to_schema(schema, current),
+            data_schema=self.add_suggested_values_to_schema(vol.Schema(fields), current),
             errors=errors,
         )
 
@@ -741,7 +767,7 @@ class AppSubentryFlow(ConfigSubentryFlow):
         entry = self._get_entry()
         if any(s.unique_id == unique_id for s in entry.subentries.values()):
             return self.async_abort(reason="already_configured")
-        client = GitHubClient(async_get_clientsession(self.hass), USER_AGENT)
+        client = get_github_client(self.hass)
         try:
             await client.latest_asset(repo, pattern, self._base.get(CONF_PRERELEASES, False))
         except NoMatchingAsset:
