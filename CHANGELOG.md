@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.9.1] - 2026-12-24
+
+No changes in the integration itself.
+
+### Fixed
+- GitHub Actions: all tests failed during setup because a newer `habluetooth` was installed than the tested Home Assistant version works with. The test libraries now have fixed versions.
+
 ## [0.9.0] - 2026-12-24
 
 ### Added

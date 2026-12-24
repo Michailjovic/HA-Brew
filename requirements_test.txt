@@ -1,4 +1,8 @@
-pytest-homeassistant-custom-component
+# Pinned together: the test plugin brings its own Home Assistant version, but not the Bluetooth
+# library that version expects (homeassistant/components/bluetooth/manifest.json). With a newer
+# habluetooth every test fails during setup. Raise both lines at the same time.
+pytest-homeassistant-custom-component==0.13.375
+habluetooth==7.1.2
 lxml
 home-assistant-frontend
 asyncssh
