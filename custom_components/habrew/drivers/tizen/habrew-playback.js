@@ -21,7 +21,7 @@
   var keyAt = 0; // last key press not confirmed yet (0 = none)
   var keySentAt = 0;
   var failedAt = 0;
-  var busy = false;
+  var busy = null; // report on its way
 
   function now() {
     return new Date().getTime();
@@ -60,17 +60,21 @@
     return a && b && a.state === b.state && a.title === b.title && a.detail === b.detail;
   }
 
+  function keyAge() {
+    return Math.max(0, Math.round((now() - keyAt) / 1000));
+  }
+
   function send(report) {
     var key = keyAt;
     var body = { state: report.state, title: report.title, detail: report.detail };
-    if (key) body.key_age = Math.max(0, Math.round((now() - key) / 1000));
+    if (key) body.key_age = keyAge();
     var xhr = new window.XMLHttpRequest();
-    busy = true;
+    busy = xhr;
     xhr.open("POST", URL, true);
     xhr.timeout = TIMEOUT;
     xhr.setRequestHeader("Content-Type", "text/plain"); // no CORS preflight
     xhr.onload = function () {
-      busy = false;
+      busy = null;
       if (xhr.status < 200 || xhr.status > 299) {
         failedAt = now();
         return;
@@ -84,7 +88,7 @@
       }
     };
     xhr.onerror = xhr.ontimeout = xhr.onabort = function () {
-      busy = false;
+      busy = null;
       failedAt = now();
     };
     xhr.send(JSON.stringify(body));
@@ -100,16 +104,40 @@
         send(report);
       }
     } catch (error) {
-      busy = false;
+      busy = null;
       failedAt = now();
     }
   }
 
-  function closed() {
+  // Waits for the answer: the app is ended right after its exit event, which leaves no time for a report
+  // sent in the background. There is no way to limit the wait, so it is used only while Home Assistant
+  // answers. Browsers refuse it while a page is being unloaded; the caller then sends a beacon.
+  function sendAndWait(body) {
+    if (failedAt || now() - sentAt > HEARTBEAT + TIMEOUT) return false;
+    try {
+      var xhr = new window.XMLHttpRequest();
+      xhr.open("POST", URL, false);
+      xhr.setRequestHeader("Content-Type", "text/plain");
+      xhr.send(body);
+      return xhr.status >= 200 && xhr.status < 300;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function closed(by) {
     try {
       if (!sent) return;
+      var report = { state: "off", closed_by: by };
+      if (keyAt) report.key_age = keyAge(); // the press that closed the app is the last use, too
+      keyAt = 0;
+      var body = JSON.stringify(report);
+      if (busy) {
+        busy.abort(); // it must not arrive after "off"
+        failedAt = 0;
+      }
       sent = null;
-      var body = JSON.stringify({ state: "off" });
+      if (sendAndWait(body)) return;
       if (nav.sendBeacon && nav.sendBeacon(URL, body)) return;
       var xhr = new window.XMLHttpRequest();
       xhr.open("POST", URL, true);
@@ -127,11 +155,13 @@
     window.addEventListener("keydown", pressed, true);
     window.addEventListener("mousedown", pressed, true);
     window.addEventListener("wheel", pressed, true);
-    window.addEventListener("pagehide", closed, false);
+    // Nuvio announces its exit and calls tizen.application…exit() in the next step
+    document.addEventListener("nuvio:beforeExitApp", function () { closed("exit"); }, false);
+    window.addEventListener("pagehide", function () { closed("pagehide"); }, false);
     document.addEventListener(
       "visibilitychange",
       function () {
-        if (document.hidden) closed();
+        if (document.hidden) closed("hidden");
         else pressed();
       },
       false

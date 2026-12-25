@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import TYPE_CHECKING
@@ -47,7 +48,19 @@ class ActiveAppCoordinator(DataUpdateCoordinator[ActiveApps]):
         self.main = main
         self.rest = TizenRest(async_get_clientsession(hass, verify_ssl=False), main.config_entry.data[CONF_HOST])
 
+        self._polled_at = 0.0  # time.monotonic() when the last poll started
+
+    @property
+    def visible(self) -> str | None:
+        """App on screen. Newer TVs (seen on Tizen 9) answer visible=false for every app; there only apps
+        that report playback are recognized."""
+        reporting = self.main.playback
+        if self.data is None or not self.data.reachable:
+            return reporting.on_screen(self._polled_at)  # opened since the TV last did not answer
+        return self.data.visible or reporting.on_screen()
+
     async def _async_update_data(self) -> ActiveApps:
+        self._polled_at = started = time.monotonic()
         result = ActiveApps()
         for subentry_id in self.main.app_subentries:
             app_id = self.main.app_id(subentry_id)
@@ -60,6 +73,7 @@ class ActiveAppCoordinator(DataUpdateCoordinator[ActiveApps]):
             except ValueError:
                 continue
             result.reachable = True
+            self.main.playback.async_polled(subentry_id, status is not None and status.running, started)
             if status is None:
                 continue
             if status.running:

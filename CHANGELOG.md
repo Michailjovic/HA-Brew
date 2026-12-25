@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.10.0b2] - 2026-12-25
+
+Install Nuvio again after updating HA-Brew: the script inside the app has changed.
+
+### Added
+- Playback sensor: attribute `closed_by` says how the end was noticed (`exit`, `hidden`, `pagehide`, `not_running`, `timeout`).
+
+### Fixed
+- Closing Nuvio was noticed only after 75 seconds. The app ends itself right after announcing it, so a report sent in the background got lost. The script now reacts to Nuvio's own exit event and waits for Home Assistant to confirm. If that does not get through either, HA-Brew notices within about 15 seconds that the TV no longer runs the app. The 75 seconds remain as the last resort.
+- The key press that closes the app now counts as the last remote use.
+- `sensor.<tv>_active_app` never showed the app on newer TVs (seen on Tizen 9), which report every app as not visible. An app that reports playback now counts as on screen.
+- Deprecation warning about `DeviceInfo` in Home Assistant 2026.12.
+
 ## [0.10.0b1] - 2026-12-25
 
 ### Added

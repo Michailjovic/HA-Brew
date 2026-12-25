@@ -337,6 +337,16 @@
           },
           "detail": {
             "name": "Episode or year"
+          },
+          "closed_by": {
+            "name": "Closed by",
+            "state": {
+              "exit": "Exit in the app",
+              "hidden": "App left the screen",
+              "pagehide": "Page closed",
+              "not_running": "TV says it does not run",
+              "timeout": "No report"
+            }
           }
         }
       },

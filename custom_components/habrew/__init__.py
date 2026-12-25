@@ -31,7 +31,7 @@ from .const import (
     VERSION,
 )
 from .coordinator import HabrewConfigEntry, HabrewCoordinator, update_extra_repos
-from .platforms import tv_device_info
+from .platforms import tv_device_fields
 
 PLATFORMS: list[Platform] = [Platform.UPDATE, Platform.SENSOR, Platform.BUTTON]
 # unique_id suffixes of TV-level entities (everything else is an app subentry id)
@@ -111,7 +111,7 @@ def _async_cleanup_registries(hass: HomeAssistant, entry: HabrewConfigEntry) -> 
             ent_reg.async_remove(ent.entity_id)
         elif ent.config_subentry_id is not None:
             ent_reg.async_update_entity(ent.entity_id, config_subentry_id=None)
-    device = dev_reg.async_get_or_create(config_entry_id=entry.entry_id, **tv_device_info(entry))
+    device = dev_reg.async_get_or_create(config_entry_id=entry.entry_id, **tv_device_fields(entry))
     if hasattr(device, "config_subentry_id"):
         # HA 2026.x: a device has a single config entry / subentry
         if device.config_subentry_id is not None:

@@ -63,14 +63,19 @@ def spec_for(data: Mapping[str, Any]) -> PlatformSpec:
     return SPECS.get(data.get(CONF_PLATFORM, PLATFORM_TIZEN), SPECS[PLATFORM_TIZEN])
 
 
-def tv_device_info(entry: Any) -> DeviceInfo:
-    """Device registry entry of a TV (shared by all entities of the config entry)."""
+def tv_device_fields(entry: Any) -> dict[str, Any]:
+    """Device registry fields of a TV. A plain dict: DeviceInfo cannot be unpacked in newer HA versions."""
     spec = spec_for(entry.data)
     version = entry.data.get("platform_version")
-    return DeviceInfo(
-        identifiers={(DOMAIN, entry.unique_id or entry.entry_id)},
-        name=entry.title,
-        manufacturer=spec.manufacturer,
-        model=entry.data.get("model") or None,
-        sw_version=f"{spec.os_name} {version}" if version else None,
-    )
+    return {
+        "identifiers": {(DOMAIN, entry.unique_id or entry.entry_id)},
+        "name": entry.title,
+        "manufacturer": spec.manufacturer,
+        "model": entry.data.get("model") or None,
+        "sw_version": f"{spec.os_name} {version}" if version else None,
+    }
+
+
+def tv_device_info(entry: Any) -> DeviceInfo:
+    """The TV as the device of an entity (shared by all entities of the config entry)."""
+    return DeviceInfo(**tv_device_fields(entry))

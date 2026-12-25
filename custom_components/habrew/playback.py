@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -32,6 +33,8 @@ _LOGGER = logging.getLogger(__name__)
 
 STATE_OFF = "off"
 PLAYBACK_STATES = [STATE_OFF, "idle", "playing", "paused"]
+ON_SCREEN = ("idle", "playing", "paused")  # the script reports only while the app is on screen
+CLOSED_BY = ("exit", "hidden", "pagehide")  # events the script can name
 MAX_BODY = 4096
 MAX_TEXT = 200
 MAX_KEY_AGE = 24 * 3600
@@ -45,6 +48,9 @@ class Playback:
     title: str | None = None
     detail: str | None = None
     last_key: datetime | None = None
+    closed_by: str | None = None  # how "off" was found out: CLOSED_BY, "not_running" or "timeout"
+    reported_at: float = 0.0  # time.monotonic() of the last report
+    seen_running: bool = False  # the TV itself confirmed since the app was opened that it runs
     cancel_timeout: CALLBACK_TYPE | None = field(default=None, repr=False)
 
 
@@ -120,6 +126,11 @@ class PlaybackReceiver:
     def async_report(self, sid: str, report: dict[str, Any]) -> None:
         app = self.apps[sid]
         app.state = report["state"]
+        app.reported_at = time.monotonic()
+        closed_by = report.get("closed_by")
+        app.closed_by = closed_by if app.state == STATE_OFF and closed_by in CLOSED_BY else None
+        if app.state == STATE_OFF:
+            app.seen_running = False
         app.title = _text(report.get("title"))
         app.detail = _text(report.get("detail"))
         age = report.get("key_age")
@@ -127,6 +138,37 @@ class PlaybackReceiver:
             app.last_key = dt_util.utcnow().replace(microsecond=0) - timedelta(seconds=int(age))
         self._start_timeout(app)
         self._notify()
+
+    @callback
+    def _closed(self, app: Playback, closed_by: str) -> None:
+        app.state, app.title, app.detail = STATE_OFF, None, None
+        app.closed_by, app.seen_running = closed_by, False
+        self._start_timeout(app)
+        self._notify()
+
+    @callback
+    def async_polled(self, sid: str, running: bool, started: float) -> None:
+        """The TV was asked whether the app runs (``started`` = time.monotonic() before asking).
+
+        Catches a closed app whose last report did not get through. Trusted only if the TV said "running"
+        since the app was opened, and only without a report since the question.
+        """
+        app = self.apps.get(sid)
+        if app is None or app.state not in ON_SCREEN:
+            return
+        if running:
+            app.seen_running = True
+        elif app.seen_running and app.reported_at < started:
+            self._closed(app, "not_running")
+
+    def on_screen(self, since: float = 0.0) -> str | None:
+        """The app that reports it is on screen (last report after ``since``)."""
+        active = [
+            (app.reported_at, sid)
+            for sid, app in self.apps.items()
+            if app.state in ON_SCREEN and app.reported_at >= since
+        ]
+        return max(active)[1] if active else None
 
     @callback
     def _start_timeout(self, app: Playback) -> None:
@@ -140,8 +182,7 @@ class PlaybackReceiver:
         @callback
         def expired(_now: datetime) -> None:
             app.cancel_timeout = None
-            app.state, app.title, app.detail = STATE_OFF, None, None
-            self._notify()
+            self._closed(app, "timeout")
 
         app.cancel_timeout = async_call_later(self.hass, PLAYBACK_TIMEOUT, expired)
 

@@ -12,10 +12,21 @@ const on = (name, fn) => (handlers[name] = handlers[name] || []).push(fn);
 const fire = (name) => (handlers[name] || []).forEach((fn) => fn({}));
 const log = (via, body) => sent.push({ at: (clock - 1000000) / 1000, via, ...JSON.parse(body) });
 
+let unloading = false; // browsers refuse to wait for an answer then
+let slow = false; // the answer does not come
+let aborted = 0;
+
 class XHR {
-  open() {}
+  open(method, url, wait) { this.async = wait; }
   setRequestHeader() {}
+  abort() { aborted++; this.onabort(); }
   send(body) {
+    if (!this.async) {
+      if (unloading || !status) throw new Error("NetworkError");
+      this.status = status;
+      return log("wait", body);
+    }
+    if (slow) return;
     if (status) log("xhr", body);
     this.status = status;
     if (status) this.onload(); else this.onerror();
@@ -54,4 +65,9 @@ status = 0; session.playbackState = "playing"; run(5); out.offline = take();
 status = 200; run(10); out.recovered = take();
 document.hidden = true; fire("visibilitychange"); run(60); out.hidden = take();
 document.hidden = false; fire("visibilitychange"); run(1); out.back = take();
+fire("keydown"); fire("nuvio:beforeExitApp"); fire("visibilitychange"); fire("pagehide"); out.exit = take();
+run(1); take(); unloading = true; fire("pagehide"); out.unload = take(); unloading = false;
+run(1); take(); slow = true; session.playbackState = "paused"; run(1); fire("nuvio:beforeExitApp"); out.busy = take(); slow = false;
+run(1); take(); status = 0; session.playbackState = "playing"; run(1); fire("nuvio:beforeExitApp"); out.exitOffline = take();
+out.aborted = aborted;
 console.log(JSON.stringify(out));

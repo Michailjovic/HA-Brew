@@ -337,6 +337,16 @@
           },
           "detail": {
             "name": "Díl nebo rok"
+          },
+          "closed_by": {
+            "name": "Zavření zjištěno",
+            "state": {
+              "exit": "Ukončení v aplikaci",
+              "hidden": "Aplikace zmizela z obrazovky",
+              "pagehide": "Zavření stránky",
+              "not_running": "Televize hlásí, že neběží",
+              "timeout": "Přestala hlásit"
+            }
           }
         }
       },

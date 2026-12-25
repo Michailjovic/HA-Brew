@@ -9,6 +9,7 @@ import subprocess
 import zipfile
 from datetime import timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -16,7 +17,9 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
+from custom_components.habrew.drivers.base import DeviceConnectError
 from custom_components.habrew.drivers.tizen import inject_playback, playback
+from custom_components.habrew.drivers.tizen.rest import AppStatus
 
 from .conftest import make_wgt
 from .test_update import setup  # noqa: F401  (fixture)
@@ -121,10 +124,65 @@ async def test_reports(hass: HomeAssistant, setup, sdbd, hass_ws_client, hass_cl
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=80))
     await hass.async_block_till_done()
     assert hass.states.get(PLAYBACK).state == "off"
+    assert hass.states.get(PLAYBACK).attributes["closed_by"] == "timeout"
 
     assert (await _enable(hass, ws, entry, False))["success"]
     assert er.async_get(hass).async_get(PLAYBACK) is None
     assert er.async_get(hass).async_get("button.m70_launch_nuvio_tv") is not None
+
+
+async def test_closed_app_and_active_app(hass: HomeAssistant, setup, hass_ws_client) -> None:  # noqa: F811
+    """A TV like the M70: visible is always false, running is right."""
+    entry, _ = setup
+    assert (await _enable(hass, await hass_ws_client(hass), entry))["success"]
+    receiver = entry.runtime_data.playback
+    active = "sensor.m70_active_app"
+
+    async def poll(running: bool | None) -> None:
+        async def status(self, app_id: str) -> AppStatus:
+            if running is None:
+                raise DeviceConnectError("off")
+            return AppStatus(app_id, running, False)
+
+        with patch("custom_components.habrew.active_app.TizenRest.app_status", status):
+            await entry.runtime_data.active_apps.async_refresh()
+            await hass.async_block_till_done()
+
+    def states() -> tuple[str, str]:
+        return hass.states.get(PLAYBACK).state, hass.states.get(active).state
+
+    await poll(False)
+    assert states() == ("unknown", "other")
+    receiver.async_report("app1", {"state": "idle"})
+    assert states() == ("idle", "Nuvio TV")  # at once, without a poll
+    assert hass.states.get(active).attributes["active_app_key"] == "app1"
+
+    # "not running" is not believed before the TV said "running" once
+    await poll(False)
+    assert states() == ("idle", "Nuvio TV")
+    await poll(True)
+    receiver.async_report("app1", {"state": "playing"})
+    receiver.async_polled("app1", False, 0.0)  # asked before the last report
+    assert states() == ("playing", "Nuvio TV")
+    await poll(False)
+    assert states() == ("off", "other")
+    assert hass.states.get(PLAYBACK).attributes["closed_by"] == "not_running"
+
+    # the app says itself that it is being closed
+    receiver.async_report("app1", {"state": "idle"})
+    receiver.async_report("app1", {"state": "off", "closed_by": "exit", "key_age": 0})
+    assert (dt_util.utcnow() - dt_util.parse_datetime(hass.states.get(LAST_KEY).state)).total_seconds() < 60
+    assert states() == ("off", "other")
+    assert hass.states.get(PLAYBACK).attributes["closed_by"] == "exit"
+    receiver.async_report("app1", {"state": "off", "closed_by": "<b>"})
+    assert hass.states.get(PLAYBACK).attributes["closed_by"] is None
+
+    # TV turned off while the app was open; then on again, the app reports before the next poll
+    receiver.async_report("app1", {"state": "paused"})
+    await poll(None)
+    assert states() == ("paused", "off")
+    receiver.async_report("app1", {"state": "idle"})
+    assert states() == ("idle", "Nuvio TV")
 
 
 async def test_off_by_default(hass: HomeAssistant, setup, sdbd) -> None:  # noqa: F811
@@ -146,5 +204,14 @@ def test_script(mode: str) -> None:
     assert [r["state"] for r in out["paused"]] == ["paused"]
     assert out["offline"] == []
     assert [r["state"] for r in out["recovered"]] == ["playing"]
-    assert [(r["via"], r["state"]) for r in out["hidden"]] == [("beacon", "off")]
     assert [r["state"] for r in out["back"]] == ["playing"] and "key_age" in out["back"][0]
+
+    def closed(name: str) -> list[tuple[str, str, str]]:
+        return [(r["via"], r["state"], r["closed_by"]) for r in out[name]]
+
+    assert closed("hidden") == [("wait", "off", "hidden")]
+    assert closed("exit") == [("wait", "off", "exit")]  # once, whatever events follow
+    assert out["exit"][0]["key_age"] == 0 and "key_age" not in out["hidden"][0]  # only a press not sent yet
+    assert closed("unload") == [("beacon", "off", "pagehide")]
+    assert closed("busy") == [("wait", "off", "exit")] and out["aborted"] == 1  # nothing arrives after "off"
+    assert closed("exitOffline") == [("beacon", "off", "exit")]  # does not hold up the exit

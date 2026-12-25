@@ -175,7 +175,7 @@ LG ukončí relaci Developer Mode po 1000 hodinách a televize pak **smaže vše
 - Kliknutím na dostupnou verzi zobrazíte, co je nového.
 - Při odebrání aplikace (🗑) si vyberete **Jen přestat spravovat** (aplikace v televizi zůstane) nebo **Odinstalovat z TV**.
 - Každá aplikace má tlačítko `button.<televize>_launch_<aplikace>` (v češtině „Spustit …“), které ji v televizi spustí. Hodí se do automatizací, třeba „po zapnutí televize spustit launcher“. Když je nastavené probouzení, televizi nejdřív zapne.
-- Televize Samsung mají senzor `sensor.<televize>_active_app` („Aktivní aplikace“): název aplikace z HA-Brew, která je na obrazovce, **Jiná aplikace** (Samsung Home, Netflix, HDMI …) nebo **Vypnuto**, když televize neodpovídá. Atribut `running` vypisuje aplikace z HA-Brew, které běží na pozadí. U LG ukazuje aktuální aplikaci už vestavěná integrace LG webOS (zdroj přehrávače).
+- Televize Samsung mají senzor `sensor.<televize>_active_app` („Aktivní aplikace“): název aplikace z HA-Brew, která je na obrazovce, **Jiná aplikace** (Samsung Home, Netflix, HDMI …) nebo **Vypnuto**, když televize neodpovídá. Na novějších televizích (vyzkoušeno na Tizenu 9) pozná jen aplikace, které hlásí přehrávání. Atribut `running` vypisuje aplikace z HA-Brew, které běží na pozadí. U LG ukazuje aktuální aplikaci už vestavěná integrace LG webOS (zdroj přehrávače).
 - Nuvio na Samsungu umí hlásit přehrávání: tužka u aplikace → **Hlásit přehrávání do Home Assistantu**, uložit a Nuvio znovu nainstalovat. Přibudou senzory `sensor.<televize>_nuvio_tv_playback` (vypnuto, nečinné, přehrává, pozastaveno) a `sensor.<televize>_nuvio_tv_last_remote_use` (poslední použití ovladače).
 
 ### Karta na dashboard
