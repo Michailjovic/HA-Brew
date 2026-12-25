@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import struct
+from collections.abc import Callable
+
+from custom_components.habrew.drivers.tizen import read_wgt_metadata
 
 _H = struct.Struct("<6I")
 
@@ -25,6 +28,7 @@ class MockSdbd:
         self.pushed: bytes | None = None
         self.installs: list[str] = []
         self.launched: list[str] = []
+        self.on_launch: Callable[[str], None] | None = None
         self.uninstall_allowed = True  # False = TV accepts the command but keeps the app (2021+ models)
         self.uninstall_by: str | None = None  # "package" | "app" = the only id the TV accepts, None = both
         self.uninstalls: list[str] = []
@@ -102,6 +106,8 @@ class MockSdbd:
             app_id = svc.split()[2]
             if any(a[0] == app_id for a in self.apps.values()):
                 self.launched.append(app_id)
+                if self.on_launch:
+                    self.on_launch(app_id)
                 return f"app_id[{app_id.split('.')[0]}] launched\n"
             return f"app_id[{app_id}] launch failed[-1]\n"
         if svc.startswith("shell:0 vd_appuninstall"):
@@ -117,6 +123,10 @@ class MockSdbd:
         if svc.startswith("shell:0 vd_appinstall"):
             ident = svc.split()[2]
             self.installs.append(ident)
+            meta = read_wgt_metadata(self.pushed) if self.pushed else None
+            if meta and meta.package_id != "NuvioTV001" and self.install_result == "ok":
+                self.apps[meta.package_id] = (meta.app_id, meta.name, meta.version)
+                return f"app_id[{ident}] install completed\nspend time for wascmd is [6000]ms\n"
             if self.install_result == "author_mismatch":
                 return (
                     f"app_id[{ident}] install start\napp_id[{ident}] installing[20]\n"

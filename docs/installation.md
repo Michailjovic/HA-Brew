@@ -178,6 +178,27 @@ LG ends the Developer Mode session after 1000 hours, and the TV then **removes e
 - Samsung TVs have `sensor.<tv>_active_app`: the name of the HA-Brew app on screen, **Other app** (Samsung Home, Netflix, HDMI …) or **Off** when the TV does not answer. On newer TVs (seen on Tizen 9) only apps that report playback are recognized. The attribute `running` lists HA-Brew apps running in the background. On LG the built-in LG webOS integration already shows the current app (media player source).
 - Nuvio on Samsung can report playback: pencil icon → **Report playback to Home Assistant**, save, install Nuvio again. Adds `sensor.<tv>_nuvio_tv_playback` and `sensor.<tv>_nuvio_tv_last_remote_use`.
 
+### Messages on the TV screen (Samsung)
+
+Home Assistant can show a text on the TV, over whatever is on screen. The app *HA-Brew Messages*, which comes with HA-Brew, does it.
+
+1. You need a Samsung certificate with the **Partner** privilege level (part 2.3). Only this app needs it, the others can keep theirs.
+2. Panel → **TVs** → **Messages on the TV screen** → choose the certificate, tick **Install right away** → **Add**. The app opens for a moment and closes again; that starts the service in the background.
+3. Press the message icon next to the app to send a test message.
+
+In automations use the action `notify.ha_brew_<tv>`:
+
+```yaml
+action: notify.ha_brew_samsung_tv
+data:
+  title: Living room
+  message: CO₂ is high, open a window
+  data:
+    duration: 15   # seconds, 3 to 60, default 10
+```
+
+or the entity `notify.<tv>_messages` with `notify.send_message`. The action fails when the TV is off, so check first that it is on.
+
 ### Dashboard card
 
 Add the card **HA-Brew: TV apps** (`custom:ha-brew-card`) to a dashboard. It shows the apps of one or all TVs, starts them with a tap and installs updates. No dashboard resource is needed, and it works for users who are not administrators.
@@ -213,6 +234,7 @@ HA-Brew then waits up to 60 seconds for the TV.
 | The TV does not report the new version | The TV accepted the package but kept the old version. Try again; if it repeats, uninstall the app and install it again. |
 | TV not reachable | TV off and no wake-up method set, Developer Mode off, or (Samsung) the Host PC IP was changed. |
 | The TV did not remove the app | Some Samsung TVs from 2021 on ignore uninstall commands. Remove the app on the TV: *Apps* → select it → *Delete*. |
+| HA-Brew Messages does not answer (Samsung) | TV on? After a power cut the service may need a minute or two. If it still does not answer, launch the app from the panel (▶) or install it again. |
 | Developer Mode notice in Repairs (LG) | Turn the TV on, open Developer Mode and press *Extend*, or press **Extend Developer Mode** in Home Assistant. If Dev Mode is off, sign in again and switch it on. |
 
 ### Reporting a problem

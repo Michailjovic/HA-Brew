@@ -159,6 +159,13 @@ const STRINGS = {
     count_other: "{n} apps",
     flag_paid: "paid",
     flag_freemium: "partly paid",
+    messages_add: "Messages on the TV screen",
+    messages_hint: "Installs HA-Brew Messages, a small app that shows messages from Home Assistant over whatever is on screen. You get an action and a notify entity for your automations. It needs a Samsung certificate with the Partner level.",
+    messages_src: "Part of HA-Brew",
+    messages_test: "Show a test message",
+    messages_test_text: "Messages from Home Assistant work.",
+    messages_sent: "Message sent, look at the TV.",
+    messages_no_partner: "None of your certificates has the Partner level. Create one: Add certificate → Samsung account → Partner.",
   },
   cs: {
     tvs: "Televize",
@@ -316,6 +323,13 @@ const STRINGS = {
     count_other: "{n} aplikací",
     flag_paid: "placené",
     flag_freemium: "částečně placené",
+    messages_add: "Zprávy na obrazovce TV",
+    messages_hint: "Nainstaluje HA-Brew Messages, malou aplikaci, která ukazuje zprávy z Home Assistantu přes cokoliv, co je zrovna na obrazovce. Pro automatizace dostaneš akci a notify entitu. Potřebuje certifikát Samsung úrovně Partner.",
+    messages_src: "Součást HA-Brew",
+    messages_test: "Ukázat zkušební zprávu",
+    messages_test_text: "Zprávy z Home Assistantu fungují. Příliš žluťoučký kůň.",
+    messages_sent: "Zpráva odeslaná, podívej se na TV.",
+    messages_no_partner: "Žádný certifikát nemá úroveň Partner. Vytvoř nový: Přidat certifikát → účet Samsung → Partner.",
   },
 };
 
@@ -578,6 +592,13 @@ class HaBrewPanel extends HTMLElement {
         this._form = { kind: "github", entry, name: el.dataset.name || "", repo: el.dataset.repo || "", pattern: el.dataset.pattern || "" };
         this._render();
         break;
+      case "form-messages":
+        this._form = { kind: "messages", entry };
+        this._render();
+        break;
+      case "messages-test":
+        await this._run(`messages:${entry}`, () => this._ws("messages/test", { entry_id: entry, message: this.t("messages_test_text") }), this.t("messages_sent"));
+        break;
       case "form-edit":
         this._form = { kind: "edit", entry, sub };
         this._render();
@@ -733,7 +754,7 @@ class HaBrewPanel extends HTMLElement {
       const app = this._findApp(entry, fd.subentry_id);
       const payload = { entry_id: entry, subentry_id: fd.subentry_id, name: fd.name || app.title };
       if (fd.certificate && fd.certificate !== app.certificate_id) payload.certificate = fd.certificate;
-      if (app.source !== "catalog") {
+      if (app.source === "github") {
         const pre = fd.include_prereleases === "on";
         if (fd.repo !== app.repo) payload.repo = fd.repo;
         if (fd.asset_pattern !== app.asset_pattern) payload.asset_pattern = fd.asset_pattern;
@@ -761,6 +782,8 @@ class HaBrewPanel extends HTMLElement {
         asset_pattern: fd.asset_pattern || undefined,
         include_prereleases: fd.include_prereleases === "on",
       };
+    } else if (kind === "messages") {
+      payload = { entry_id: entry, source: "messages" };
     } else {
       payload = { entry_id: entry, source: "catalog", catalog_key: fd.catalog_key, settings };
     }
@@ -769,7 +792,7 @@ class HaBrewPanel extends HTMLElement {
     const result = await this._run("form", () => this._ws("app/add", payload), null, onError);
     if (!result) return;
     this._form = null;
-    const label = fd.name || fd.catalog_label || payload.repo || "";
+    const label = fd.name || fd.catalog_label || payload.repo || (kind === "messages" ? "HA-Brew Messages" : "");
     this._toast(this.t("done_add", { app: label }));
     this._render();
     if (!installNow) return;
@@ -901,12 +924,35 @@ class HaBrewPanel extends HTMLElement {
       ${missing.length ? `<div class="hint warn bulk"><span>${this.t("restore_hint", { apps: esc(missing.map((a) => a.title).join(", ")) })}</span>${bulk("missing", this.t("restore_missing", { n: missing.length }))}</div>` : ""}
       <div class="section-title bulk"><span>${this.t("managed")}</span>${updates.length > 1 ? bulk("updates", this.t("update_all", { n: updates.length })) : ""}</div>
       ${managed}
-      ${this._form?.kind === "github" && this._form.entry === tv.entry_id ? this._githubForm(tv) : `<div class="add-row"><button class="btn" data-action="form-github" data-entry="${tv.entry_id}"><ha-icon icon="mdi:github"></ha-icon>${this.t("add_github")}</button></div>`}
+      ${this._addRow(tv)}
       ${sideloaded.length ? `<div class="section-title">${this.t("sideloaded_apps")}</div>
         <div class="table">${sideloaded.map((a) => this._otherRow(tv, a)).join("")}</div>` : ""}
       ${store.length ? this._details(`store:${tv.entry_id}`, "store", `<span class="section-title">${this.t("store_apps")} <span class="muted">(${this.tn("count", store.length)})</span></span>`,
         `<div class="hint">${this.t("store_hint")}</div><div class="table">${store.map((a) => this._storeRow(tv, a)).join("")}</div>`) : ""}
     </div>`;
+  }
+
+  _addRow(tv) {
+    const form = this._form?.entry === tv.entry_id ? this._form.kind : "";
+    if (form === "github") return this._githubForm(tv);
+    if (form === "messages") return this._messagesForm(tv);
+    const messages = tv.platform === "tizen" && tv.loaded && !tv.apps.some((a) => a.source === "messages");
+    return `<div class="add-row"><button class="btn" data-action="form-github" data-entry="${tv.entry_id}"><ha-icon icon="mdi:github"></ha-icon>${this.t("add_github")}</button>
+      ${messages ? `<button class="btn" data-action="form-messages" data-entry="${tv.entry_id}"><ha-icon icon="mdi:message-text-outline"></ha-icon>${this.t("messages_add")}</button>` : ""}</div>`;
+  }
+
+  _messagesForm(tv) {
+    const partner = tv.certificates.find((c) => c.privilege === "Partner");
+    const certs = this._certSelect(tv, partner?.id);
+    if (certs === null) return this._noCert(tv);
+    return `<form class="inline-form" data-form="messages:${tv.entry_id}">
+      <input type="hidden" name="entry_id" value="${tv.entry_id}">
+      <div class="form-title"><ha-icon icon="mdi:message-text-outline"></ha-icon> ${this.t("messages_add")}</div>
+      <div class="hint form-hint">${this.t("messages_hint")}</div>
+      ${partner ? "" : `<div class="hint warn form-hint">${this.t("messages_no_partner")}</div>`}
+      ${certs}
+      ${this._formButtons(true)}
+    </form>`;
   }
 
   _devmodeRow(tv) {
@@ -934,7 +980,7 @@ class HaBrewPanel extends HTMLElement {
       ? `<button class="icon-btn" title="${this.t("launch")}" data-action="launch" data-entry="${tv.entry_id}" data-app="${esc(a.app_id)}" data-title="${esc(a.title)}" ${off} ${this._busy[`launch:${a.app_id}`] ? "disabled" : ""}><ha-icon icon="mdi:play-circle-outline"></ha-icon></button>`
       : "";
     const icon = a.icon ? `<img class="app-icon" src="${esc(a.icon)}" alt="">` : `<div class="app-icon ph"><ha-icon icon="mdi:application"></ha-icon></div>`;
-    const src = a.source === "catalog" ? this.t("catalog_src") : a.repo ? esc(a.repo) : this.t("github");
+    const src = a.source === "messages" ? this.t("messages_src") : a.source === "catalog" ? this.t("catalog_src") : a.repo ? esc(a.repo) : this.t("github");
     let action;
     if (busy) {
       const p = progress ?? 0;
@@ -963,6 +1009,9 @@ class HaBrewPanel extends HTMLElement {
         ? `<div class="hint warn small">${this.t("reinstall_hint")}
             <button class="btn danger small" data-action="reinstall-clean" ${ids} ${off}>${this.t("reinstall_clean")}</button></div>`
         : "";
+    const testBtn = a.source === "messages" && a.installed_version
+      ? `<button class="icon-btn" title="${this.t("messages_test")}" data-action="messages-test" data-entry="${tv.entry_id}" ${off} ${this._busy[`messages:${tv.entry_id}`] ? "disabled" : ""}><ha-icon icon="mdi:message-text-outline"></ha-icon></button>`
+      : "";
     const editing = this._form?.kind === "edit" && this._form.sub === a.subentry_id;
     const editBtn = `<button class="icon-btn" title="${this.t("edit")}" data-action="${editing ? "form-cancel" : "form-edit"}" data-entry="${tv.entry_id}" data-sub="${a.subentry_id}"><ha-icon icon="mdi:pencil-outline"></ha-icon></button>`;
     const chips = [
@@ -980,7 +1029,7 @@ class HaBrewPanel extends HTMLElement {
         ${a.error ? `<div class="err small">${esc(a.error)}</div>` : ""}${reinstallHint}</div></div>
       <div><span class="ver">${esc(a.installed_version || "—")}</span></div>
       <div>${latest}</div>
-      <div class="actions">${action}${busy ? "" : launchBtn}${busy ? "" : editBtn}${removeBtn}</div>
+      <div class="actions">${action}${busy ? "" : testBtn + launchBtn}${busy ? "" : editBtn}${removeBtn}</div>
     </div>
     ${this._notes?.sub === a.subentry_id ? this._notesBox(a) : ""}
     ${editing ? this._editForm(tv, a) : ""}`;
@@ -1093,13 +1142,13 @@ class HaBrewPanel extends HTMLElement {
       <input type="hidden" name="subentry_id" value="${a.subentry_id}">
       <div class="form-title">${this.t("edit_title", { app: esc(a.title) })}</div>
       <label>${this.t("name")}<input name="name" value="${esc(a.title)}" required></label>
-      ${a.source !== "catalog"
+      ${a.source === "github"
         ? `<label>${this.t("repo")}<input name="repo" value="${esc(a.repo || "")}" required></label>
            <label>${this.t("pattern")}<input name="asset_pattern" value="${esc(a.asset_pattern || "")}" required></label>`
         : ""}
-      <label>${this.t("version")}${versionSelect}</label>
+      ${a.source === "messages" ? "" : `<label>${this.t("version")}${versionSelect}</label>`}
       ${this._certSelect(tv, a.certificate_id) || ""}
-      ${a.source !== "catalog" ? `<label class="check"><input type="checkbox" name="include_prereleases" ${a.prereleases ? "checked" : ""}> ${this.t("prereleases")}</label>` : ""}
+      ${a.source === "github" ? `<label class="check"><input type="checkbox" name="include_prereleases" ${a.prereleases ? "checked" : ""}> ${this.t("prereleases")}</label>` : ""}
       ${tv.certificates.length > 1 ? `<div class="hint form-hint">${this.t("cert_change_hint")}</div>` : ""}
       ${a.playback_supported ? `<label class="check"><input type="checkbox" name="playback" ${a.playback ? "checked" : ""}> ${this.t("playback")}</label><div class="hint form-hint">${this.t("playback_hint")}</div>` : ""}
       ${this._settingsFields(a.settings_spec, a.settings_set)}
@@ -1387,7 +1436,7 @@ const STYLE = `
 .chip.warn { background: rgba(255,152,0,.15); color: var(--warning-color, #ff9800); }
 .hint { padding:10px 12px; border-radius:8px; background: var(--secondary-background-color); color: var(--secondary-text-color); font-size:13px; margin-top:8px; }
 .hint.warn { background: rgba(255,152,0,.12); color: var(--primary-text-color); }
-.add-row { margin-top:10px; }
+.add-row { margin-top:10px; display:flex; flex-wrap:wrap; gap:8px; }
 .progress { position:relative; min-width:150px; height:24px; border-radius:12px; background: var(--secondary-background-color); overflow:hidden; font-size:12px; }
 .progress .bar { position:absolute; inset:0 auto 0 0; background: var(--primary-color); opacity:.35; transition: width .4s; }
 .progress span { position:relative; display:block; text-align:center; line-height:24px; }

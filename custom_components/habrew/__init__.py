@@ -16,24 +16,28 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers import translation
 from homeassistant.helpers.typing import ConfigType
 
-from . import certificates, samsung_login, websocket_api
+from . import certificates, messages, samsung_login, websocket_api
 from .active_app import ActiveAppCoordinator
 from .const import (
     CARD_FILE,
     CONF_CERT_ID,
     CONF_PLAYBACK,
+    CONF_SOURCE,
     DOMAIN,
+    MESSAGES_ICON_URL,
     PANEL_COMPONENT,
     PANEL_URL,
+    SOURCE_MESSAGES,
     STATIC_URL,
     SUBENTRY_APP,
     SUBENTRY_CERTIFICATE,
     VERSION,
 )
 from .coordinator import HabrewConfigEntry, HabrewCoordinator, update_extra_repos
+from .drivers.tizen.messages import MESSAGES_ICON
 from .platforms import tv_device_fields
 
-PLATFORMS: list[Platform] = [Platform.UPDATE, Platform.SENSOR, Platform.BUTTON]
+PLATFORMS: list[Platform] = [Platform.UPDATE, Platform.SENSOR, Platform.BUTTON, Platform.NOTIFY]
 # unique_id suffixes of TV-level entities (everything else is an app subentry id)
 TV_ENTITY_SUFFIXES = {"devmode_remaining", "devmode_extend", "active_app"}
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -45,7 +49,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     samsung_login.async_register(hass)
     await translation.async_load_integrations(hass, {DOMAIN})
     await hass.http.async_register_static_paths(
-        [StaticPathConfig(STATIC_URL, str(Path(__file__).parent / "frontend"), cache_headers=False)]
+        [
+            StaticPathConfig(STATIC_URL, str(Path(__file__).parent / "frontend"), cache_headers=False),
+            StaticPathConfig(MESSAGES_ICON_URL, str(MESSAGES_ICON), cache_headers=False),
+        ]
     )
     await panel_custom.async_register_panel(
         hass,
@@ -86,6 +93,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: HabrewConfigEntry) -> bo
 
     coordinator.playback.async_start()
     entry.async_on_unload(coordinator.playback.async_stop)
+    if messages.messages_subentry(coordinator) is not None:
+        entry.async_on_unload(messages.async_register_service(hass, coordinator))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     coordinator.resume_turn_off()
@@ -106,6 +115,8 @@ def _async_cleanup_registries(hass: HomeAssistant, entry: HabrewConfigEntry) -> 
             known |= {sid, f"{sid}_launch"}
             if sub.data.get(CONF_PLAYBACK):
                 known |= {f"{sid}_playback", f"{sid}_last_key"}
+            if sub.data.get(CONF_SOURCE) == SOURCE_MESSAGES:
+                known.add(f"{sid}_messages")
     for ent in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
         if ent.unique_id.removeprefix(f"{entry.entry_id}_") not in known:
             ent_reg.async_remove(ent.entity_id)

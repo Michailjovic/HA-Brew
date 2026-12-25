@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Final
 
 DOMAIN: Final = "habrew"
-VERSION: Final = "0.10.1"
+VERSION: Final = "0.11.0b1"
 USER_AGENT: Final = f"HA-Brew/{VERSION}"
 
 PLATFORM_TIZEN: Final = "tizen"
@@ -45,6 +45,7 @@ CONF_EXPIRES: Final = "expires"
 CONF_SOURCE: Final = "source"
 SOURCE_GITHUB: Final = "github"
 SOURCE_CATALOG: Final = "catalog"
+SOURCE_MESSAGES: Final = "messages"  # HA-Brew Messages, the app HA-Brew brings itself (Samsung)
 CONF_CATALOG_KEY: Final = "catalog_key"
 CONF_PRESET: Final = "preset"
 PRESET_CUSTOM: Final = "custom"
@@ -95,3 +96,4 @@ PANEL_URL: Final = "ha-brew"
 PANEL_COMPONENT: Final = "ha-brew-panel"
 CARD_FILE: Final = "ha-brew-card.js"
 STATIC_URL: Final = "/habrew_static"
+MESSAGES_ICON_URL: Final = "/habrew_static_messages.png"

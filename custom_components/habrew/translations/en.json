@@ -250,6 +250,21 @@
     },
     "no_local_url": {
       "message": "Home Assistant has no address the TV can reach. Set the local network address under Settings → System → Network."
+    },
+    "messages_unreachable": {
+      "message": "The message could not be shown on {tv}. The TV is off, or HA-Brew Messages does not run there; opening the app once starts it. ({error})"
+    },
+    "messages_rejected": {
+      "message": "HA-Brew Messages on {tv} does not accept messages from this Home Assistant. Install the app again."
+    },
+    "messages_failed": {
+      "message": "{tv} could not show the message: {error}"
+    },
+    "messages_not_started": {
+      "message": "HA-Brew Messages is installed on {tv} but does not answer. Open the app once on the TV."
+    },
+    "messages_unsupported": {
+      "message": "HA-Brew Messages runs on {tv}, but this TV does not let it show messages."
     }
   },
   "options": {
@@ -360,6 +375,11 @@
       },
       "launch": {
         "name": "Launch {app}"
+      }
+    },
+    "notify": {
+      "messages": {
+        "name": "Messages"
       }
     }
   }

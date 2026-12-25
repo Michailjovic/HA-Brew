@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import os
+import secrets
 import shutil
 import time
 from collections.abc import AsyncIterator, Callable
@@ -61,6 +62,7 @@ from .const import (
     DEVMODE_RESET_INTERVAL,
     DEVMODE_WARN_HOURS,
     DOMAIN,
+    MESSAGES_ICON_URL,
     PIN_LOCAL,
     PIN_TAG,
     PLATFORM_TIZEN,
@@ -68,6 +70,8 @@ from .const import (
     READY_DOMAINS,
     READY_STATES,
     SOURCE_CATALOG,
+    SOURCE_GITHUB,
+    SOURCE_MESSAGES,
     STORAGE_VERSION,
     SUBENTRY_APP,
     SUBENTRY_CERTIFICATE,
@@ -93,6 +97,7 @@ from .drivers.tizen import (
     TizenDevice,
     UserSettingsError,
     apply_settings,
+    build_messages_app,
     inject_playback,
     missing_settings,
     resign_wgt,
@@ -100,6 +105,7 @@ from .drivers.tizen import (
 from .drivers.webos import DevModeError, WebosDevice, check_session, reset_session
 from .drivers.wol import send_magic_packet
 from .github import GitHubClient, GitHubError, ReleaseAsset
+from .messages import TvMessages
 from .platforms import PlatformSpec, spec_for
 from .playback import PlaybackReceiver, playback_supported, playback_url
 
@@ -258,6 +264,8 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
         self.active_apps: Any = None  # ActiveAppCoordinator (Samsung only), set in async_setup_entry
         self._playback_webhooks: dict[str, str] = {}  # subentry id -> webhook id built into the installed app
         self.playback = PlaybackReceiver(hass, self)
+        self._messages_token = ""
+        self.messages = TvMessages(hass, self)
 
     # ------------------------------------------------------------------ helpers
 
@@ -327,6 +335,14 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
             self._save()
         return self._playback_webhooks[subentry_id]
 
+    @property
+    def messages_token(self) -> str:
+        """What HA-Brew Messages expects with every message; stays the same, the installed app has it built in."""
+        if not self._messages_token:
+            self._messages_token = secrets.token_urlsafe(24)
+            self._save()
+        return self._messages_token
+
     def is_pinned(self, subentry_id: str) -> bool:
         subentry = self.config_entry.subentries.get(subentry_id)
         return bool(subentry and subentry.data.get(CONF_PIN))
@@ -394,6 +410,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
             self._devmode_token = stored.get("devmode_token")
         self.installed_releases = {k: v for k, v in (stored.get("installed") or {}).items() if k in self.app_subentries}
         self._playback_webhooks = {k: v for k, v in stored.get("playback", {}).items() if k in self.app_subentries}
+        self._messages_token = stored.get("messages_token") or ""
         self.seen = {k for k in stored.get("seen", self.installed_releases) if k in self.app_subentries}
         await self.hass.async_add_executor_job(self._clean_cache, set(self.app_subentries))
         self.data = HabrewData(
@@ -415,6 +432,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
             "installed": self.installed_releases,
             "seen": sorted(self.seen),
             "playback": self._playback_webhooks,
+            "messages_token": self._messages_token,
         }
         if self.is_webos:
             out["devmode"] = asdict(self.data.devmode) if self.data.devmode else None
@@ -461,6 +479,8 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
                     await self._refresh_local_release(data, subentry_id)
                 elif subentry.data.get(CONF_SOURCE) == SOURCE_CATALOG:
                     await self._refresh_catalog_release(data, subentry_id, subentry)
+                elif subentry.data.get(CONF_SOURCE) == SOURCE_MESSAGES:
+                    data.releases[subentry_id] = await self.hass.async_add_executor_job(self._messages_release)
                 else:
                     await self._refresh_github_release(data, subentry_id, subentry)
             except (GitHubError, CatalogError, ValueError) as err:
@@ -651,6 +671,24 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
             user_settings=entry.user_settings,
         )
 
+    def _messages_release(self) -> AppRelease:
+        """HA-Brew Messages as it comes with this version of HA-Brew (executor)."""
+        meta = self.spec.read_metadata(build_messages_app(""))
+        return AppRelease(
+            url=f"habrew:messages/{meta.version}",
+            tag=meta.version,
+            asset_name="",
+            release_url="https://github.com/Michailjovic/HA-Brew",
+            release_notes="Shows messages from Home Assistant on the TV screen. Comes with HA-Brew.",
+            version=meta.version,
+            package_id=meta.package_id,
+            app_id=meta.app_id,
+            name=meta.name,
+            required_version=meta.required_version,
+            icon=MESSAGES_ICON_URL,
+            cert_level="partner",
+        )
+
     async def _refresh_local_release(self, data: HabrewData, subentry_id: str) -> None:
         """Pinned to the package kept from an earlier install."""
         meta = await self.hass.async_add_executor_job(self._read_cache_meta, self._cache_path(subentry_id))
@@ -747,7 +785,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
         if previous and previous.get("release"):
             version = previous["release"].get("version", "?")
             out.append({"pin": f"{PIN_LOCAL}{version}", "version": version, "published": ""})
-        if subentry.data.get(CONF_SOURCE) != SOURCE_CATALOG:
+        if subentry.data.get(CONF_SOURCE, SOURCE_GITHUB) == SOURCE_GITHUB:
             assets = await self.github.assets(
                 subentry.data[CONF_REPO],
                 subentry.data[CONF_ASSET_PATTERN],
@@ -1015,6 +1053,8 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
                 before = self.installed_app(subentry_id)
                 version = await self._install(subentry_id, release, cert_subentry, report)
                 confirmed = await self._async_confirm(subentry_id, release, version, before.version if before else None)
+                if confirmed and subentry.data.get(CONF_SOURCE) == SOURCE_MESSAGES:
+                    await self.messages.async_ensure_running(version)
             finally:
                 self._set_progress(subentry_id, None)
                 # turn the TV off only once the TV really reports the new version
@@ -1142,7 +1182,10 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
     ) -> str:
         """Prepare the package and send it to the TV. Returns the version inside the package."""
         cache = self._cache_path(subentry_id)
-        package = await self.hass.async_add_executor_job(self._read_cache, cache, release.url)
+        if self.config_entry.subentries[subentry_id].data.get(CONF_SOURCE) == SOURCE_MESSAGES:
+            package = await self.hass.async_add_executor_job(build_messages_app, self.messages_token)
+        else:
+            package = await self.hass.async_add_executor_job(self._read_cache, cache, release.url)
         if package is None:
             try:
                 package = await self.github.download(release.url)

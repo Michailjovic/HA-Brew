@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>HA-Brew Messages</title>
+<style>
+  body { margin: 0; height: 100vh; background: #101418; color: #e8eaed; font: 34px sans-serif;
+         display: flex; align-items: center; justify-content: center; text-align: center; }
+  p { color: #9aa0a6; font-size: 26px; }
+</style>
+</head>
+<body>
+<div><div id="state">Starting HA-Brew Messages…</div><p id="hint"></p></div>
+<script>
+  // Starts the background service and gets out of the way.
+  var state = document.getElementById("state");
+  function close(delay) {
+    setTimeout(function () {
+      try { tizen.application.getCurrentApplication().exit(); } catch (err) {}
+    }, delay);
+  }
+  function failed(err) {
+    state.textContent = "The message service did not start.";
+    document.getElementById("hint").textContent = String((err && err.message) || err);
+    close(8000);
+  }
+  document.addEventListener("tizenhwkey", function (ev) { if (ev.keyName === "back") close(0); });
+  try {
+    tizen.application.launchAppControl(
+      new tizen.ApplicationControl("http://tizen.org/appcontrol/operation/service"),
+      "HaBrewMsg1.Service",
+      function () {
+        state.textContent = "Messages from Home Assistant are on.";
+        close(1000);
+      },
+      failed
+    );
+  } catch (err) {
+    failed(err);
+  }
+</script>
+</body>
+</html>

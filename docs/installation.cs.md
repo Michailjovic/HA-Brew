@@ -178,6 +178,27 @@ LG ukončí relaci Developer Mode po 1000 hodinách a televize pak **smaže vše
 - Televize Samsung mají senzor `sensor.<televize>_active_app` („Aktivní aplikace“): název aplikace z HA-Brew, která je na obrazovce, **Jiná aplikace** (Samsung Home, Netflix, HDMI …) nebo **Vypnuto**, když televize neodpovídá. Na novějších televizích (vyzkoušeno na Tizenu 9) pozná jen aplikace, které hlásí přehrávání. Atribut `running` vypisuje aplikace z HA-Brew, které běží na pozadí. U LG ukazuje aktuální aplikaci už vestavěná integrace LG webOS (zdroj přehrávače).
 - Nuvio na Samsungu umí hlásit přehrávání: tužka u aplikace → **Hlásit přehrávání do Home Assistantu**, uložit a Nuvio znovu nainstalovat. Přibudou senzory `sensor.<televize>_nuvio_tv_playback` (vypnuto, nečinné, přehrává, pozastaveno) a `sensor.<televize>_nuvio_tv_last_remote_use` (poslední použití ovladače).
 
+### Zprávy na obrazovce TV (Samsung)
+
+Home Assistant umí ukázat text na televizi přes cokoliv, co je zrovna na obrazovce. Stará se o to aplikace *HA-Brew Messages*, která je součástí HA-Brew.
+
+1. Potřebujete certifikát Samsung úrovně **Partner** (část 2.3). Potřebuje ho jen tato aplikace, ostatní si můžou nechat svůj.
+2. Panel → **Televize** → **Zprávy na obrazovce TV** → vyberte certifikát, zaškrtněte **Rovnou nainstalovat** → **Přidat**. Aplikace se na chvíli otevře a zase zavře, tím se spustí služba na pozadí.
+3. Ikonou zprávy u aplikace pošlete zkušební zprávu.
+
+V automatizacích použijte akci `notify.ha_brew_<televize>`:
+
+```yaml
+action: notify.ha_brew_samsung_tv
+data:
+  title: Obývák
+  message: Vysoké CO₂, otevři okno
+  data:
+    duration: 15   # sekundy, 3 až 60, výchozí 10
+```
+
+nebo entitu `notify.<televize>_messages` s akcí `notify.send_message`. Když je televize vypnutá, akce skončí chybou, proto nejdřív ověřte, že je zapnutá.
+
 ### Karta na dashboard
 
 Na dashboardu přidejte kartu **HA-Brew: aplikace v TV** (`custom:ha-brew-card`). Ukazuje aplikace jedné nebo všech televizí, klepnutím je spustí a nainstaluje aktualizace. Žádný zdroj (resource) se nepřidává a karta funguje i uživatelům, kteří nejsou administrátoři.
@@ -213,6 +234,7 @@ HA-Brew pak na televizi čeká až 60 sekund.
 | Televize nehlásí novou verzi | Televize balíček přijala, ale nechala starou verzi. Zkuste to znovu; pokud se to opakuje, aplikaci odinstalujte a nainstalujte znovu. |
 | Televize není dostupná | Televize je vypnutá a není nastavené probuzení, Developer Mode je vypnutý nebo (Samsung) se změnila Host PC IP. |
 | Televize aplikaci neodinstalovala | Některé televize Samsung od roku 2021 příkaz k odinstalaci ignorují. Odstraňte aplikaci přímo v televizi: *Aplikace* → vyberte ji → *Odstranit*. |
+| HA-Brew Messages neodpovídá (Samsung) | Je televize zapnutá? Po výpadku proudu může služba potřebovat minutu nebo dvě. Když neodpovídá ani potom, spusťte aplikaci z panelu (▶) nebo ji nainstalujte znovu. |
 | Upozornění na Developer Mode v Opravách (LG) | Zapněte televizi, otevřete Developer Mode a dejte *Extend*, nebo v Home Assistantu stiskněte **Prodloužit Developer Mode**. Pokud je Dev Mode vypnutý, přihlaste se znovu a zapněte ho. |
 
 ### Nahlášení problému

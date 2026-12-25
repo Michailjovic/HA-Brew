@@ -13,7 +13,7 @@ You set it up once. After that no PC is needed.
 
 ![HA-Brew panel](docs/panel.png)
 
-> **Status: early preview (0.10.x).** Samsung Tizen and LG webOS (without root).
+> **Status: early preview (0.11.x).** Samsung Tizen and LG webOS (without root).
 > 🇨🇿 [Návod v češtině](docs/installation.cs.md)
 
 ---
@@ -151,6 +151,27 @@ Samsung TVs also get `sensor.<tv>_active_app`: the name of the HA-Brew app that 
 
 **Is Nuvio playing?** Samsung TVs do not report it. For Nuvio, HA-Brew can add a small script to the package: click the pencil next to Nuvio, tick **Report playback to Home Assistant**, save and install Nuvio again. You get `sensor.<tv>_nuvio_tv_playback` (off / idle / playing / paused, attributes `title` and `detail`) and `sensor.<tv>_nuvio_tv_last_remote_use`. The script sends the state, the title and the time of the last key press to your Home Assistant in the local network, never which key it was. The TV must reach Home Assistant at its local address (*Settings → System → Network*).
 
+### 3.5 Messages on the TV screen
+
+Home Assistant can show a text on the TV, over whatever is on screen. HA-Brew brings its own small app for it, *HA-Brew Messages*, which runs in the background and shows messages in the TV's own notification banner. (New in 0.11, beta.)
+
+1. You need a Samsung certificate with the **Partner** privilege level ([3.3](#33-create-a-signing-certificate)). Only this app needs it, the others can keep theirs.
+2. In the panel: **TVs → Messages on the TV screen**, choose the certificate, tick **Install right away**. The app opens for a moment and closes again; that starts the service.
+3. Press the message icon next to the app to send a test message.
+
+In automations:
+
+```yaml
+action: notify.ha_brew_samsung_tv   # notify.ha_brew_<tv>
+data:
+  title: Living room
+  message: CO₂ is high, open a window
+  data:
+    duration: 15                    # seconds, 3 to 60, default 10
+```
+
+There is also the entity `notify.<tv>_messages` for `notify.send_message`. The action fails when the TV is off, so check first that the TV is on. The app listens on port 8195 and accepts messages only with a token that HA-Brew writes into the package.
+
 ---
 
 ## 4. LG TV: step by step
@@ -275,6 +296,7 @@ mode: single
 | *does not report the new version* | The TV accepted the package but kept the old version. Try again; if it repeats, uninstall the app and install it again. |
 | *needs its settings first* | Press the pencil next to the app and fill in its settings. |
 | Samsung: nothing happens after the sign-in | The computer must reach Home Assistant at the address in the command. Port 4794 must be free (close Tizen Studio). |
+| *HA-Brew Messages does not answer* | TV on? After a power cut the service may need a minute or two. If it still does not answer, launch the app from the panel (▶) or install it again. |
 | LG: *authentication failed* | Developer Mode was reset. Switch Key Server on and enter the new passphrase when Home Assistant asks. |
 
 **Reporting a problem:** *Settings → Devices & services → HA-Brew → ⋮ → Download diagnostics* (with the TV on). Addresses, keys, serial numbers and certificate details are removed. Attach the file to a [GitHub issue](https://github.com/Michailjovic/HA-Brew/issues).
@@ -293,6 +315,7 @@ mode: single
 - [x] App catalog and sidebar panel
 - [x] Samsung certificates from Home Assistant (Samsung account)
 - [x] LG webOS: SSH install, Developer Mode renewal, webOS Homebrew catalog
+- [x] Playback reporting for Nuvio, messages on the TV screen (Samsung)
 - [ ] Native `.tpk` packages
 - [x] App settings, version choice, restoring lost apps, dashboard card
 - [ ] Certificate renewal helper

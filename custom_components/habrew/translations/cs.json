@@ -250,6 +250,21 @@
     },
     "no_local_url": {
       "message": "Home Assistant nemá adresu, na kterou televize dosáhne. Nastav adresu v místní síti v Nastavení → Systém → Síť."
+    },
+    "messages_unreachable": {
+      "message": "Zprávu se nepodařilo zobrazit na {tv}. Televize je vypnutá, nebo na ní neběží HA-Brew Messages; stačí aplikaci jednou otevřít. ({error})"
+    },
+    "messages_rejected": {
+      "message": "HA-Brew Messages na {tv} nepřijímá zprávy z tohoto Home Assistantu. Nainstaluj aplikaci znovu."
+    },
+    "messages_failed": {
+      "message": "{tv} nedokázala zprávu zobrazit: {error}"
+    },
+    "messages_not_started": {
+      "message": "HA-Brew Messages je na {tv} nainstalovaná, ale neodpovídá. Otevři ji jednou na televizi."
+    },
+    "messages_unsupported": {
+      "message": "HA-Brew Messages na {tv} běží, ale tahle televize jí nedovolí zprávy zobrazovat."
     }
   },
   "options": {
@@ -360,6 +375,11 @@
       },
       "launch": {
         "name": "Spustit {app}"
+      }
+    },
+    "notify": {
+      "messages": {
+        "name": "Zprávy"
       }
     }
   }

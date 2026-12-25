@@ -38,6 +38,7 @@ from .const import (
     PRESET_CUSTOM,
     SOURCE_CATALOG,
     SOURCE_GITHUB,
+    SOURCE_MESSAGES,
     SUBENTRY_APP,
     SUBENTRY_CERTIFICATE,
 )
@@ -70,6 +71,7 @@ def async_register(hass: HomeAssistant) -> None:
         ws_app_versions,
         ws_app_notes,
         ws_install_all,
+        ws_messages_test,
     ):
         websocket_api.async_register_command(hass, handler)
 
@@ -344,7 +346,7 @@ async def ws_catalog(hass: HomeAssistant, connection: websocket_api.ActiveConnec
         vol.Required("type"): "habrew/app/add",
         vol.Required("entry_id"): str,
         vol.Optional("certificate"): str,
-        vol.Required("source"): vol.In([SOURCE_CATALOG, SOURCE_GITHUB]),
+        vol.Required("source"): vol.In([SOURCE_CATALOG, SOURCE_GITHUB, SOURCE_MESSAGES]),
         vol.Optional("catalog_key"): str,
         vol.Optional("name"): str,
         vol.Optional("repo"): str,
@@ -395,6 +397,11 @@ async def _new_app(hass: HomeAssistant, entry: HabrewConfigEntry, msg: dict[str,
             data[CONF_SETTINGS] = settings
         if item.key in used_keys:
             raise _InputError("already_configured", "This app is already added to this TV")
+    elif msg["source"] == SOURCE_MESSAGES:
+        if spec.key != PLATFORM_TIZEN:
+            raise _InputError("not_supported", "HA-Brew Messages is for Samsung TVs only")
+        title = unique_id = "HA-Brew Messages"
+        data = {CONF_SOURCE: SOURCE_MESSAGES, CONF_CERTIFICATE: cert_id}
     else:
         pattern = msg.get("asset_pattern") or spec.default_pattern
         repo = await _check_github_source(hass, msg.get("repo") or "", pattern, msg["include_prereleases"])
@@ -448,7 +455,10 @@ async def ws_app_update(hass: HomeAssistant, connection: websocket_api.ActiveCon
         unique_id = sub.unique_id
         if "certificate" in msg and spec_for(entry.data).needs_certificate:
             data[CONF_CERTIFICATE] = _checked_certificate(entry, msg["certificate"])
-        if data.get(CONF_SOURCE) != SOURCE_CATALOG and {"repo", "asset_pattern", "include_prereleases"} & msg.keys():
+        if (
+            data.get(CONF_SOURCE, SOURCE_GITHUB) == SOURCE_GITHUB
+            and {"repo", "asset_pattern", "include_prereleases"} & msg.keys()
+        ):
             pattern = msg.get("asset_pattern") or data[CONF_ASSET_PATTERN]
             prereleases = msg.get("include_prereleases", data.get(CONF_PRERELEASES, False))
             repo = await _check_github_source(hass, msg.get("repo") or data[CONF_REPO], pattern, prereleases)
@@ -472,7 +482,7 @@ async def ws_app_update(hass: HomeAssistant, connection: websocket_api.ActiveCon
             pin = msg["pin"]
             if pin and pin.startswith(PIN_LOCAL):
                 await coordinator.async_use_previous(sub.subentry_id)
-            elif pin and (not pin.startswith(PIN_TAG) or data.get(CONF_SOURCE) == SOURCE_CATALOG):
+            elif pin and (not pin.startswith(PIN_TAG) or data.get(CONF_SOURCE, SOURCE_GITHUB) != SOURCE_GITHUB):
                 raise _InputError("invalid_pin", "Unknown version")
             data.pop(CONF_PIN, None)
             if pin:
@@ -537,6 +547,28 @@ def ws_app_notes(hass: HomeAssistant, connection: websocket_api.ActiveConnection
             "url": release.release_url if release else "",
         },
     )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "habrew/messages/test",
+        vol.Required("entry_id"): str,
+        vol.Required("message"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_messages_test(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Show a message on the TV and say what the app there reports about itself."""
+    try:
+        messages = _coordinator(hass, msg["entry_id"]).messages
+        await messages.async_send(msg["message"], "HA-Brew")
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], err.translation_key or "messages_failed", str(err))
+        return
+    connection.send_result(msg["id"], {"health": await messages.async_health()})
 
 
 @websocket_api.require_admin
