@@ -8,17 +8,16 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable, Coroutine
 from typing import TYPE_CHECKING, Any
 
 import aiohttp
-from homeassistant.components.notify import ATTR_DATA, ATTR_MESSAGE, ATTR_TITLE
+from homeassistant.components.notify import ATTR_DATA, ATTR_TITLE, BaseNotificationService
 from homeassistant.components.notify import DOMAIN as NOTIFY_DOMAIN
-from homeassistant.components.notify.const import NOTIFY_SERVICE_SCHEMA
 from homeassistant.const import CONF_HOST
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, ServiceCall, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.service import async_set_service_schema
 from homeassistant.util import slugify
 
 from .const import CONF_SOURCE, DOMAIN, SOURCE_MESSAGES
@@ -119,36 +118,29 @@ class TvMessages:
         return (self.coordinator.app_id(sid) if sid else None) or ""
 
 
-@callback
-def async_register_service(hass: HomeAssistant, coordinator: HabrewCoordinator) -> CALLBACK_TYPE:
+class TvNotificationService(BaseNotificationService):
     """Classic action ``notify.ha_brew_<tv>``, next to the notify entity.
 
     Integrations and scripts that forward notifications often take only such an action, not an entity.
     """
+
+    def __init__(self, messages: TvMessages) -> None:
+        self._messages = messages
+
+    async def async_send_message(self, message: str, **kwargs: Any) -> None:
+        data = kwargs.get(ATTR_DATA) or {}
+        await self._messages.async_send(str(message), kwargs.get(ATTR_TITLE), data.get("duration"))
+
+
+async def async_setup_action(
+    hass: HomeAssistant, coordinator: HabrewCoordinator
+) -> Callable[[], Coroutine[Any, Any, None]]:
+    """Register the action for this TV, returns what removes it."""
     base = name = f"ha_brew_{slugify(coordinator.config_entry.title)}"
     number = 2
     while hass.services.has_service(NOTIFY_DOMAIN, name):
         name, number = f"{base}_{number}", number + 1
-
-    async def handle(call: ServiceCall) -> None:
-        data = call.data.get(ATTR_DATA) or {}
-        await coordinator.messages.async_send(
-            str(call.data[ATTR_MESSAGE]), call.data.get(ATTR_TITLE), data.get("duration")
-        )
-
-    hass.services.async_register(NOTIFY_DOMAIN, name, handle, schema=NOTIFY_SERVICE_SCHEMA)
-    async_set_service_schema(
-        hass,
-        NOTIFY_DOMAIN,
-        name,
-        {
-            "name": f"Show a message on {coordinator.config_entry.title}",
-            "description": "Shows a message on the TV screen (HA-Brew Messages).",
-            "fields": {
-                "message": {"required": True, "selector": {"text": {"multiline": True}}},
-                "title": {"selector": {"text": None}},
-                "data": {"example": '{"duration": 15}', "selector": {"object": None}},
-            },
-        },
-    )
-    return lambda: hass.services.async_remove(NOTIFY_DOMAIN, name)
+    service = TvNotificationService(coordinator.messages)
+    await service.async_setup(hass, name, name)
+    await service.async_register_services()
+    return service.async_unregister_services

@@ -94,7 +94,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: HabrewConfigEntry) -> bo
     coordinator.playback.async_start()
     entry.async_on_unload(coordinator.playback.async_stop)
     if messages.messages_subentry(coordinator) is not None:
-        entry.async_on_unload(messages.async_register_service(hass, coordinator))
+        entry.async_on_unload(await messages.async_setup_action(hass, coordinator))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     coordinator.resume_turn_off()

@@ -4,7 +4,9 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [0.11.0b1] - 2026-12-25
+## [0.11.0b2] - 2026-12-25
+
+0.11.0b1 was not released: Home Assistant's check of the integration (hassfest) refused the way the action was registered.
 
 ### Added
 - **Messages on the TV screen** (Samsung). Home Assistant can show a text on the TV, over whatever is on screen: a warning before the TV turns itself off, a change of the electricity tariff, a reminder to open a window. In the panel press *Messages on the TV screen* and install the app *HA-Brew Messages*, a small app that comes with HA-Brew and runs in the background. It needs a Samsung certificate with the Partner privilege level. You then get:
