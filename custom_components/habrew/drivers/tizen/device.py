@@ -145,19 +145,32 @@ class TizenDevice:
         """Remove an app from the TV and check that it is really gone.
 
         Some newer TVs accept the command but keep the app (reported for 2021+ models), so the
-        app list is read again afterwards.
+        app list is read again afterwards. TVs also differ in the id they want: a 2025 M70 answers
+        "failed[132]" (not installed) to the app id, others to the package id.
         """
         check_id(app_id)
+        output = ""
         async with self._connection() as conn:
-            try:
-                output = await conn.shell(f"0 vd_appuninstall {app_id}", timeout=120, done_rx=_UNINSTALL_DONE_RX)
-            except SdbError as err:
-                output = str(err)
-            _LOGGER.debug("vd_appuninstall %s output:\n%s", app_id, output)
-            apps = parse_vd_applist(await conn.shell("0 vd_applist", timeout=30))
-        if any(app_id in (a.app_id, a.package_id) for a in apps):
+
+            async def installed() -> TizenApp | None:
+                apps = parse_vd_applist(await conn.shell("0 vd_applist", timeout=30))
+                return next((a for a in apps if app_id in (a.app_id, a.package_id)), None)
+
+            app = await installed()
+            for ident in dict.fromkeys(filter(None, (app.package_id, app.app_id))) if app else ():
+                check_id(ident)
+                try:
+                    reply = await conn.shell(f"0 vd_appuninstall {ident}", timeout=120, done_rx=_UNINSTALL_DONE_RX)
+                except SdbError as err:
+                    reply = str(err)
+                _LOGGER.debug("vd_appuninstall %s output:\n%s", ident, reply)
+                output += reply
+                if (app := await installed()) is None:
+                    break
+        if app is not None:
             self.last_output = output[-2000:]
             raise UninstallError(output.strip() or "The TV kept the app")
+        self.last_output = ""
 
     async def diagnostics(self) -> dict:
         """Raw facts about the TV for support (redacted by the integration)."""

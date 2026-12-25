@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.10.1] - 2026-12-25
+
+### Fixed
+- Samsung: uninstalling failed on some TVs (seen on an M70, Tizen 9) with `uninstall failed[132]`, also as part of *Uninstall and install again*. The TV expects the package id there, others the app id; HA-Brew now tries both.
+- Samsung: *The TV is not reachable* although it is on. The TV sometimes drops a new connection; HA-Brew now tries three times.
+
 ## [0.10.0] - 2026-12-25
 
 The same code as 0.10.0b2, tested on a Samsung M70 (Tizen 9) with Nuvio 1.8.2. If you installed Nuvio with 0.10.0b1, install it again.

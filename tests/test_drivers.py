@@ -7,13 +7,16 @@ import hashlib
 import io
 import urllib.parse
 import zipfile
+from unittest.mock import patch
 
 import pytest
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding
 
+from custom_components.habrew.drivers.base import UninstallError
 from custom_components.habrew.drivers.tizen import (
     CertificateError,
+    SdbConnectError,
     TizenDevice,
     TizenInstallError,
     load_p12_pair,
@@ -124,3 +127,38 @@ async def test_device_author_mismatch(sdbd, wgt):
         await TizenDevice("127.0.0.1", sdbd.port).install(wgt, "NuvioTV001", "NuvioTV001.NuvioTV")
     assert err.value.kind == "author_mismatch"
     assert sdbd.installs == ["NuvioTV001"]  # no pointless retry with the app id
+
+
+@pytest.mark.parametrize(
+    ("accepts", "sent"),
+    [
+        (None, ["NuvioTV001"]),
+        ("package", ["NuvioTV001"]),  # M70 (Tizen 9): failed[132] to the app id
+        ("app", ["NuvioTV001", "NuvioTV001.NuvioTV"]),
+    ],
+)
+async def test_device_uninstall(sdbd, accepts, sent):
+    sdbd.uninstall_by = accepts
+    device = TizenDevice("127.0.0.1", sdbd.port)
+    await device.uninstall("NuvioTV001.NuvioTV")
+    assert sdbd.uninstalls == sent and not sdbd.apps
+    await device.uninstall("NuvioTV001.NuvioTV")  # already gone
+    assert sdbd.uninstalls == sent
+
+
+async def test_device_uninstall_refused(sdbd):
+    sdbd.uninstall_by = "nobody"
+    device = TizenDevice("127.0.0.1", sdbd.port)
+    with pytest.raises(UninstallError, match="132"):
+        await device.uninstall("NuvioTV001.NuvioTV")
+    assert "132" in device.last_output
+
+
+async def test_dropped_connection_is_retried(sdbd):
+    device = TizenDevice("127.0.0.1", sdbd.port)
+    with patch("custom_components.habrew.drivers.tizen.sdb._CONNECT_RETRY_DELAY", 0):
+        sdbd.drop = 2
+        assert len(await device.list_apps()) == 1
+        sdbd.drop = 3  # e.g. another Host PC IP: give up
+        with pytest.raises(SdbConnectError, match="Host PC IP"):
+            await device.list_apps()

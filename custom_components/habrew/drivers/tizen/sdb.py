@@ -27,6 +27,10 @@ def _cmd(s: str) -> int:
 A_CNXN, A_OPEN, A_OKAY, A_CLSE, A_WRTE, A_AUTH = (_cmd(c) for c in ("CNXN", "OPEN", "OKAY", "CLSE", "WRTE", "AUTH"))
 _HEADER = struct.Struct("<6I")
 _MAX_PAYLOAD = 4096
+# The TV sometimes drops a new connection during the handshake, mostly right after the previous one was
+# closed; the next attempt works. A TV with another Host PC IP drops all of them.
+_CONNECT_ATTEMPTS = 3
+_CONNECT_RETRY_DELAY = 0.5
 
 
 class SdbError(DeviceError):
@@ -35,6 +39,10 @@ class SdbError(DeviceError):
 
 class SdbConnectError(SdbError, DeviceConnectError):
     """TV is unreachable or refused the connection."""
+
+
+class SdbDroppedError(SdbConnectError):
+    """The TV closed the connection during the handshake."""
 
 
 class SdbStream:
@@ -100,21 +108,32 @@ class SdbConnection:
         await self.close()
 
     async def connect(self, timeout: float = 8) -> None:
+        for attempt in range(1, _CONNECT_ATTEMPTS + 1):
+            try:
+                await self._handshake(timeout)
+                return
+            except SdbDroppedError:
+                if attempt == _CONNECT_ATTEMPTS:
+                    raise
+                _LOGGER.debug("%s dropped the connection (attempt %s)", self.host, attempt)
+                await asyncio.sleep(_CONNECT_RETRY_DELAY)
+
+    async def _handshake(self, timeout: float) -> None:
         try:
             self._reader, self._writer = await asyncio.wait_for(asyncio.open_connection(self.host, self.port), timeout)
         except (OSError, TimeoutError) as err:
             raise SdbConnectError(f"Cannot connect to {self.host}:{self.port}: {err}") from err
         self._connected = asyncio.get_running_loop().create_future()
         self._reader_task = asyncio.get_running_loop().create_task(self._read_loop())
-        await self.send(A_CNXN, 0x01000000, _MAX_PAYLOAD, b"host::")
         try:
+            await self.send(A_CNXN, 0x01000000, _MAX_PAYLOAD, b"host::")
             await asyncio.wait_for(self._connected, timeout)
         except TimeoutError as err:
             await self.close()
             raise SdbConnectError("TV did not answer the sdb handshake") from err
-        except SdbError as err:
+        except (SdbError, OSError) as err:
             await self.close()
-            raise SdbConnectError(
+            raise SdbDroppedError(
                 f"{err} - check that the TV's Developer Mode Host PC IP is this Home Assistant's IP"
             ) from err
 

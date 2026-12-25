@@ -26,6 +26,9 @@ class MockSdbd:
         self.installs: list[str] = []
         self.launched: list[str] = []
         self.uninstall_allowed = True  # False = TV accepts the command but keeps the app (2021+ models)
+        self.uninstall_by: str | None = None  # "package" | "app" = the only id the TV accepts, None = both
+        self.uninstalls: list[str] = []
+        self.drop = 0  # how many of the next connections are dropped during the handshake
         self.awake = True  # False = TV in standby, connections are dropped
         self.port = 0
         self._server: asyncio.base_events.Server | None = None
@@ -54,7 +57,8 @@ class MockSdbd:
             w.write(_H.pack(cmd, a0, a1, len(data), sum(data) & 0xFFFFFFFF, cmd ^ 0xFFFFFFFF) + data)
             await w.drain()
 
-        if not self.awake:
+        if not self.awake or self.drop:
+            self.drop = max(0, self.drop - 1)
             w.close()
             return
         rid = 100
@@ -102,7 +106,10 @@ class MockSdbd:
             return f"app_id[{app_id}] launch failed[-1]\n"
         if svc.startswith("shell:0 vd_appuninstall"):
             ident = svc.split()[2]
+            self.uninstalls.append(ident)
             pkg = next((k for k, a in self.apps.items() if ident in (k, a[0])), None)
+            if self.uninstall_by and self.uninstall_by != ("package" if ident == pkg else "app"):
+                return f"app_id[{ident}] uninstall start\napp_id[{ident}] uninstall failed[132]\nspend time for wascmd is [11]ms\n"
             if pkg and self.uninstall_allowed:
                 del self.apps[pkg]
                 return f"app_id[{ident}] uninstall start\napp_id[{ident}] uninstall completed\nspend time for wascmd is [900]ms\n"
