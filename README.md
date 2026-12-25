@@ -13,7 +13,7 @@ You set it up once. After that no PC is needed.
 
 ![HA-Brew panel](docs/panel.png)
 
-> **Status: early preview (0.9.x).** Samsung Tizen and LG webOS (without root).
+> **Status: early preview (0.10.x).** Samsung Tizen and LG webOS (without root).
 > 🇨🇿 [Návod v češtině](docs/installation.cs.md)
 
 ---

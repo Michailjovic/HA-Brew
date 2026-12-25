@@ -23,5 +23,5 @@
   "requirements": [
     "asyncssh>=2.14.0"
   ],
-  "version": "0.10.0b2"
+  "version": "0.10.0"
 }

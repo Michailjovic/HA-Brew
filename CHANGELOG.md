@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.10.0] - 2026-12-25
+
+The same code as 0.10.0b2, tested on a Samsung M70 (Tizen 9) with Nuvio 1.8.2. If you installed Nuvio with 0.10.0b1, install it again.
+
+### Added
+- **Playback reporting for Nuvio on Samsung** (off by default; pencil icon → *Report playback to Home Assistant*, then install Nuvio again). A Samsung TV does not tell whether an app is playing, so HA-Brew adds a small script to the package. It reports to Home Assistant over the local network:
+  - `sensor.<tv>_nuvio_tv_playback`: off, idle, playing or paused, with the title and episode as attributes. The attribute `closed_by` says how the end was noticed.
+  - `sensor.<tv>_nuvio_tv_last_remote_use`: when the remote was last used in Nuvio (not which key).
+- GitHub Actions: workflow *Release* checks and tests the version on `main` and creates its tag and release.
+
+### Fixed
+- `sensor.<tv>_active_app` never showed the app on newer TVs (seen on Tizen 9), which report every app as not visible. An app that reports playback now counts as on screen; other apps still show as *Other app* there.
+- Deprecation warning about `DeviceInfo` in Home Assistant 2026.12.
+
 ## [0.10.0b2] - 2026-12-25
 
 Install Nuvio again after updating HA-Brew: the script inside the app has changed.
