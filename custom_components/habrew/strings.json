@@ -247,6 +247,9 @@
     },
     "version_unavailable": {
       "message": "This version is no longer stored in Home Assistant."
+    },
+    "no_local_url": {
+      "message": "Home Assistant has no address the TV can reach. Set the local network address under Settings → System → Network."
     }
   },
   "options": {
@@ -319,6 +322,26 @@
             "name": "App ID"
           }
         }
+      },
+      "playback": {
+        "name": "{app} playback",
+        "state": {
+          "off": "Off",
+          "idle": "Idle",
+          "playing": "Playing",
+          "paused": "Paused"
+        },
+        "state_attributes": {
+          "title": {
+            "name": "Title"
+          },
+          "detail": {
+            "name": "Episode or year"
+          }
+        }
+      },
+      "last_key": {
+        "name": "{app} last remote use"
       }
     },
     "button": {

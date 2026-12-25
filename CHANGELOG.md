@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.10.0b1] - 2026-12-25
+
+### Added
+- **Playback reporting for Nuvio on Samsung** (off by default; pencil icon → *Report playback to Home Assistant*, then install Nuvio again). A Samsung TV does not tell whether an app is playing, so HA-Brew adds a small script to the package. It reports to Home Assistant over the local network:
+  - `sensor.<tv>_nuvio_tv_playback`: off, idle, playing or paused, with the title and episode as attributes,
+  - `sensor.<tv>_nuvio_tv_last_remote_use`: when the remote was last used in Nuvio (not which key).
+
+  After a restart of Home Assistant the playback sensor is *unknown* until Nuvio reports again (at most 75 seconds).
+- GitHub Actions: workflow *Release* checks and tests the version on `main` and creates its tag and release.
+
 ## [0.9.1] - 2026-12-24
 
 No changes in the integration itself.

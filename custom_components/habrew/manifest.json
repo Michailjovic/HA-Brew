@@ -10,6 +10,7 @@
     "frontend",
     "http",
     "panel_custom",
+    "webhook",
     "websocket_api"
   ],
   "documentation": "https://github.com/Michailjovic/HA-Brew",
@@ -22,5 +23,5 @@
   "requirements": [
     "asyncssh>=2.14.0"
   ],
-  "version": "0.9.1"
+  "version": "0.10.0b1"
 }

@@ -25,6 +25,7 @@ from .const import (
     CONF_CERTIFICATE,
     CONF_EXPIRES,
     CONF_PIN,
+    CONF_PLAYBACK,
     CONF_PRERELEASES,
     CONF_PRESET,
     CONF_REPO,
@@ -44,6 +45,7 @@ from .coordinator import HabrewConfigEntry, HabrewCoordinator, get_catalog_clien
 from .drivers.tizen import UserSettingsError, validate_settings
 from .github import GitHubError, NoMatchingAsset
 from .platforms import SPECS, spec_for
+from .playback import playback_supported
 from .presets import preset_for_package
 
 _LOGGER = logging.getLogger(__name__)
@@ -201,6 +203,8 @@ def _serialize_entry(hass: HomeAssistant, entry: HabrewConfigEntry, catalog: Cat
                 "update_available": bool(coordinator and coordinator.update_available(sid)),
                 "missing": bool(coordinator and coordinator.is_missing(sid)),
                 "pin": sub.data.get(CONF_PIN),
+                "playback": bool(sub.data.get(CONF_PLAYBACK)),
+                "playback_supported": bool(coordinator and playback_supported(coordinator, sid)),
                 "settings_spec": settings,
                 "settings_set": sorted(sub.data.get(CONF_SETTINGS) or {}),  # keys only, values may be secret
                 "settings_missing": bool(coordinator and coordinator.settings_missing(sid)),
@@ -430,6 +434,7 @@ async def _new_app(hass: HomeAssistant, entry: HabrewConfigEntry, msg: dict[str,
         vol.Optional("include_prereleases"): bool,
         vol.Optional("settings"): {str: str},
         vol.Optional("pin"): vol.Any(None, str),
+        vol.Optional("playback"): bool,
     }
 )
 @websocket_api.async_response
@@ -457,6 +462,12 @@ async def ws_app_update(hass: HomeAssistant, connection: websocket_api.ActiveCon
             release = coordinator.data.releases.get(sub.subentry_id)
             values = {**(data.get(CONF_SETTINGS) or {}), **{k: v for k, v in msg["settings"].items() if v.strip()}}
             data[CONF_SETTINGS] = _checked_settings(release.user_settings if release else None, values)
+        if "playback" in msg:
+            data.pop(CONF_PLAYBACK, None)
+            if msg["playback"]:
+                if not playback_supported(coordinator, sub.subentry_id):
+                    raise _InputError("playback_unsupported", "This app cannot report playback")
+                data[CONF_PLAYBACK] = True
         if "pin" in msg:
             pin = msg["pin"]
             if pin and pin.startswith(PIN_LOCAL):

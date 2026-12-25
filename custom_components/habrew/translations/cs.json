@@ -247,6 +247,9 @@
     },
     "version_unavailable": {
       "message": "Tato verze už v Home Assistantu není uložená."
+    },
+    "no_local_url": {
+      "message": "Home Assistant nemá adresu, na kterou televize dosáhne. Nastav adresu v místní síti v Nastavení → Systém → Síť."
     }
   },
   "options": {
@@ -319,6 +322,26 @@
             "name": "App ID"
           }
         }
+      },
+      "playback": {
+        "name": "{app} přehrávání",
+        "state": {
+          "off": "Vypnuto",
+          "idle": "Nečinné",
+          "playing": "Přehrává",
+          "paused": "Pozastaveno"
+        },
+        "state_attributes": {
+          "title": {
+            "name": "Název"
+          },
+          "detail": {
+            "name": "Díl nebo rok"
+          }
+        }
+      },
+      "last_key": {
+        "name": "{app} poslední použití ovladače"
       }
     },
     "button": {

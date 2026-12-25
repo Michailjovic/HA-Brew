@@ -1,10 +1,12 @@
-"""Sensors: LG Developer Mode hours left, Samsung active app."""
+"""Sensors: LG Developer Mode hours left, Samsung active app and playback."""
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
+from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -13,6 +15,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .active_app import ActiveAppCoordinator
 from .coordinator import HabrewConfigEntry, HabrewCoordinator
 from .platforms import tv_device_info
+from .playback import PLAYBACK_STATES
 
 PARALLEL_UPDATES = 0
 
@@ -25,6 +28,9 @@ async def async_setup_entry(
         async_add_entities([DevModeRemainingSensor(coordinator)])
     elif coordinator.active_apps is not None:
         async_add_entities([ActiveAppSensor(coordinator.active_apps)])
+    for sid in coordinator.playback.apps:
+        subentry = coordinator.app_subentries[sid]
+        async_add_entities([PlaybackSensor(coordinator, subentry), LastKeySensor(coordinator, subentry)])
 
 
 class DevModeRemainingSensor(CoordinatorEntity[HabrewCoordinator], SensorEntity):
@@ -99,3 +105,50 @@ class ActiveAppSensor(CoordinatorEntity[ActiveAppCoordinator], SensorEntity):
             "app_id": self.coordinator.main.app_id(visible) if visible else None,
             "active_app_key": visible,  # pairs with app_key of the app's entities (dashboard card)
         }
+
+
+class _PlaybackEntity(SensorEntity):
+    """Pushed by the script HA-Brew added to the app."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+
+    def __init__(self, coordinator: HabrewCoordinator, subentry: ConfigSubentry) -> None:
+        entry = coordinator.config_entry
+        self._receiver = coordinator.playback
+        self._app = coordinator.playback.apps[subentry.subentry_id]
+        self._attr_unique_id = f"{entry.entry_id}_{subentry.subentry_id}_{self._attr_translation_key}"
+        self._attr_translation_placeholders = {"app": subentry.title}
+        self._attr_device_info = tv_device_info(entry)
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(self._receiver.async_add_listener(self.async_write_ha_state))
+
+
+class PlaybackSensor(_PlaybackEntity):
+    """What the app is doing: off (closed), idle (menus), playing or paused."""
+
+    _attr_translation_key = "playback"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = PLAYBACK_STATES
+    _attr_icon = "mdi:play-pause"
+
+    @property
+    def native_value(self) -> str | None:
+        return self._app.state
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"title": self._app.title, "detail": self._app.detail}
+
+
+class LastKeySensor(_PlaybackEntity):
+    """When the remote was last used in the app (updated at most every 20 seconds)."""
+
+    _attr_translation_key = "last_key"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_icon = "mdi:remote-tv"
+
+    @property
+    def native_value(self) -> datetime | None:
+        return self._app.last_key

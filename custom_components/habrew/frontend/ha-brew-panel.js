@@ -33,6 +33,8 @@ const STRINGS = {
     repo: "Repository (owner/name)",
     pattern: "Release file (regex)",
     prereleases: "Pre-releases",
+    playback: "Report playback to Home Assistant",
+    playback_hint: "Adds sensors for playing/paused and the last use of the remote. Install the app again after changing this.",
     certificate: "Certificate",
     tv: "TV",
     save: "Add",
@@ -186,6 +188,8 @@ const STRINGS = {
     repo: "Repozitář (vlastník/název)",
     pattern: "Soubor z release (regex)",
     prereleases: "Předběžné verze",
+    playback: "Hlásit přehrávání do Home Assistantu",
+    playback_hint: "Přidá senzory přehrávání a posledního použití ovladače. Po změně aplikaci znovu nainstaluj.",
     certificate: "Certifikát",
     tv: "Televize",
     save: "Přidat",
@@ -737,11 +741,13 @@ class HaBrewPanel extends HTMLElement {
       }
       const typed = Object.values(settings).some((v) => v.trim());
       if (typed) payload.settings = settings;
+      const playback = fd.playback === "on";
+      if (app.playback_supported && playback !== app.playback) payload.playback = playback;
       if ("pin" in fd && fd.pin !== "keep" && (fd.pin || null) !== (app.pin || null)) payload.pin = fd.pin || null;
       const result = await this._run("form", () => this._ws("app/update", payload), null, onError);
       if (!result) return;
       this._form = null;
-      this._toast(this.t(app.installed_version && (typed || payload.certificate) ? "saved_reinstall" : "saved"));
+      this._toast(this.t(app.installed_version && (typed || payload.certificate || "playback" in payload) ? "saved_reinstall" : "saved"));
       this._render();
       return;
     }
@@ -1095,6 +1101,7 @@ class HaBrewPanel extends HTMLElement {
       ${this._certSelect(tv, a.certificate_id) || ""}
       ${a.source !== "catalog" ? `<label class="check"><input type="checkbox" name="include_prereleases" ${a.prereleases ? "checked" : ""}> ${this.t("prereleases")}</label>` : ""}
       ${tv.certificates.length > 1 ? `<div class="hint form-hint">${this.t("cert_change_hint")}</div>` : ""}
+      ${a.playback_supported ? `<label class="check"><input type="checkbox" name="playback" ${a.playback ? "checked" : ""}> ${this.t("playback")}</label><div class="hint form-hint">${this.t("playback_hint")}</div>` : ""}
       ${this._settingsFields(a.settings_spec, a.settings_set)}
       ${this._formButtons(false, this.t("save_changes"))}
     </form>`;

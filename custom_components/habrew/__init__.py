@@ -21,6 +21,7 @@ from .active_app import ActiveAppCoordinator
 from .const import (
     CARD_FILE,
     CONF_CERT_ID,
+    CONF_PLAYBACK,
     DOMAIN,
     PANEL_COMPONENT,
     PANEL_URL,
@@ -35,7 +36,6 @@ from .platforms import tv_device_info
 PLATFORMS: list[Platform] = [Platform.UPDATE, Platform.SENSOR, Platform.BUTTON]
 # unique_id suffixes of TV-level entities (everything else is an app subentry id)
 TV_ENTITY_SUFFIXES = {"devmode_remaining", "devmode_extend", "active_app"}
-LAUNCH_SUFFIX = "_launch"
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
@@ -84,6 +84,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: HabrewConfigEntry) -> bo
         coordinator.active_apps = ActiveAppCoordinator(hass, coordinator)
         await coordinator.active_apps.async_refresh()
 
+    coordinator.playback.async_start()
+    entry.async_on_unload(coordinator.playback.async_stop)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     coordinator.resume_turn_off()
@@ -98,9 +100,14 @@ def _async_cleanup_registries(hass: HomeAssistant, entry: HabrewConfigEntry) -> 
     """
     dev_reg = dr.async_get(hass)
     ent_reg = er.async_get(hass)
-    app_ids = {sid for sid, s in entry.subentries.items() if s.subentry_type == SUBENTRY_APP} | TV_ENTITY_SUFFIXES
+    known = set(TV_ENTITY_SUFFIXES)
+    for sid, sub in entry.subentries.items():
+        if sub.subentry_type == SUBENTRY_APP:
+            known |= {sid, f"{sid}_launch"}
+            if sub.data.get(CONF_PLAYBACK):
+                known |= {f"{sid}_playback", f"{sid}_last_key"}
     for ent in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
-        if ent.unique_id.removeprefix(f"{entry.entry_id}_").removesuffix(LAUNCH_SUFFIX) not in app_ids:
+        if ent.unique_id.removeprefix(f"{entry.entry_id}_") not in known:
             ent_reg.async_remove(ent.entity_id)
         elif ent.config_subentry_id is not None:
             ent_reg.async_update_entity(ent.entity_id, config_subentry_id=None)

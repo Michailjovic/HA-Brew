@@ -1,0 +1,43 @@
+# Releases the version that is on the default branch.
+#
+# To release: raise the version in manifest.json and const.py, add its section to CHANGELOG.md, push.
+# Then Actions → "Release" → Run workflow. It checks the version, runs hassfest, the HACS check and the
+# tests, and only then creates the tag and the release (tools/release.py). The text comes from
+# CHANGELOG.md. Versions like 0.10.0b1 become a pre-release. If a step fails, nothing is published.
+#
+# No files are attached: HACS installs the source of the tag.
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Only from the default branch
+        if: github.ref_name != github.event.repository.default_branch
+        run: echo "::error::Run this on the default branch" && exit 1
+      - uses: actions/checkout@v5
+      - name: Is this version ready?
+        run: python3 tools/release.py check
+      - uses: home-assistant/actions/hassfest@master
+      - uses: hacs/action@main
+        with:
+          category: integration
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - run: pip install -r requirements_test.txt
+      - run: pytest -q
+      - name: Tag and release
+        run: python3 tools/release.py publish

@@ -8,6 +8,7 @@ from .device import (
     TizenLaunchError,
     parse_vd_applist,
 )
+from .playback import inject_playback
 from .sdb import SdbConnectError, SdbError
 from .signing import (
     CertificateError,
@@ -35,6 +36,7 @@ __all__ = [
     "UserSettingsError",
     "WgtMetadata",
     "apply_settings",
+    "inject_playback",
     "load_p12_pair",
     "load_profile_dir",
     "load_tizenbrew_config",

@@ -149,6 +149,8 @@ Each app now has:
 
 Samsung TVs also get `sensor.<tv>_active_app`: the name of the HA-Brew app that is on screen, **Other app** when something else is (Samsung Home, Netflix, HDMI …), or **Off** when the TV does not answer. The attribute `running` lists HA-Brew apps running in the background. Use it in automations, e.g. *when Nuvio is on screen, dim the lights*. (LG: the built-in LG webOS integration already shows the current app as the media player's source.)
 
+**Is Nuvio playing?** Samsung TVs do not report it. For Nuvio, HA-Brew can add a small script to the package: click the pencil next to Nuvio, tick **Report playback to Home Assistant**, save and install Nuvio again. You get `sensor.<tv>_nuvio_tv_playback` (off / idle / playing / paused, attributes `title` and `detail`) and `sensor.<tv>_nuvio_tv_last_remote_use`. The script sends the state, the title and the time of the last key press to your Home Assistant in the local network, never which key it was. The TV must reach Home Assistant at its local address (*Settings → System → Network*).
+
 ---
 
 ## 4. LG TV: step by step

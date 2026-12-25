@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from awesomeversion import AwesomeVersion, AwesomeVersionException
+from homeassistant.components import webhook
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.const import CONF_HOST
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant
@@ -42,6 +43,7 @@ from .const import (
     CONF_MAC,
     CONF_PASSPHRASE,
     CONF_PIN,
+    CONF_PLAYBACK,
     CONF_PRERELEASES,
     CONF_READY_ENTITY,
     CONF_REPO,
@@ -91,6 +93,7 @@ from .drivers.tizen import (
     TizenDevice,
     UserSettingsError,
     apply_settings,
+    inject_playback,
     missing_settings,
     resign_wgt,
 )
@@ -98,6 +101,7 @@ from .drivers.webos import DevModeError, WebosDevice, check_session, reset_sessi
 from .drivers.wol import send_magic_packet
 from .github import GitHubClient, GitHubError, ReleaseAsset
 from .platforms import PlatformSpec, spec_for
+from .playback import PlaybackReceiver, playback_supported, playback_url
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -252,6 +256,8 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
         self._idle.set()
         self.reload_pending = False
         self.active_apps: Any = None  # ActiveAppCoordinator (Samsung only), set in async_setup_entry
+        self._playback_webhooks: dict[str, str] = {}  # subentry id -> webhook id built into the installed app
+        self.playback = PlaybackReceiver(hass, self)
 
     # ------------------------------------------------------------------ helpers
 
@@ -313,6 +319,13 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
         if release is None:
             return None
         return self.installed_version(subentry_id) if self._is_done(subentry_id) else release.version
+
+    def playback_webhook(self, subentry_id: str) -> str:
+        """Webhook the app reports playback to; stays the same, the installed app has it built in."""
+        if subentry_id not in self._playback_webhooks:
+            self._playback_webhooks[subentry_id] = webhook.async_generate_id()
+            self._save()
+        return self._playback_webhooks[subentry_id]
 
     def is_pinned(self, subentry_id: str) -> bool:
         subentry = self.config_entry.subentries.get(subentry_id)
@@ -380,6 +393,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
             devmode = DevModeInfo(**{k: v for k, v in dm.items() if k in {f.name for f in fields(DevModeInfo)}})
             self._devmode_token = stored.get("devmode_token")
         self.installed_releases = {k: v for k, v in (stored.get("installed") or {}).items() if k in self.app_subentries}
+        self._playback_webhooks = {k: v for k, v in stored.get("playback", {}).items() if k in self.app_subentries}
         self.seen = {k for k in stored.get("seen", self.installed_releases) if k in self.app_subentries}
         await self.hass.async_add_executor_job(self._clean_cache, set(self.app_subentries))
         self.data = HabrewData(
@@ -400,6 +414,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
             "releases": {k: asdict(v) for k, v in self.data.releases.items()},
             "installed": self.installed_releases,
             "seen": sorted(self.seen),
+            "playback": self._playback_webhooks,
         }
         if self.is_webos:
             out["devmode"] = asdict(self.data.devmode) if self.data.devmode else None
@@ -1146,6 +1161,11 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
             if release.user_settings:
                 values = dict(self.config_entry.subentries[subentry_id].data.get(CONF_SETTINGS) or {})
                 package = await self.hass.async_add_executor_job(apply_settings, package, release.user_settings, values)
+            if self.config_entry.subentries[subentry_id].data.get(CONF_PLAYBACK) and playback_supported(
+                self, subentry_id
+            ):
+                url = playback_url(self.hass, self.playback_webhook(subentry_id))
+                package = await self.hass.async_add_executor_job(inject_playback, package, url)
         except UserSettingsError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
