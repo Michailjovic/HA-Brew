@@ -8,7 +8,7 @@ from .device import (
     TizenLaunchError,
     parse_vd_applist,
 )
-from .messages import build_messages_app
+from .messages import build_messages_app, messages_changelog
 from .playback import inject_playback
 from .sdb import SdbConnectError, SdbError
 from .signing import (
@@ -42,6 +42,7 @@ __all__ = [
     "load_p12_pair",
     "load_profile_dir",
     "load_tizenbrew_config",
+    "messages_changelog",
     "missing_settings",
     "parse_vd_applist",
     "read_wgt_metadata",

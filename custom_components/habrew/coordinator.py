@@ -99,6 +99,7 @@ from .drivers.tizen import (
     apply_settings,
     build_messages_app,
     inject_playback,
+    messages_changelog,
     missing_settings,
     resign_wgt,
 )
@@ -699,8 +700,8 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
             url=f"habrew:messages/{meta.version}",
             tag=meta.version,
             asset_name="",
-            release_url="https://github.com/Michailjovic/HA-Brew",
-            release_notes="Shows messages from Home Assistant on the TV screen. Comes with HA-Brew.",
+            release_url="https://github.com/Michailjovic/HA-Brew/releases",
+            release_notes=messages_changelog(),
             version=meta.version,
             package_id=meta.package_id,
             app_id=meta.app_id,

@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.0b6] - 2026-12-26
+
+Samsung: after updating HA-Brew, update the app *HA-Brew Messages* on the TV as well (1.2.2).
+
+### Fixed
+- *Return to it when another app closes* still did nothing after leaving YouTube. On the M70 the TV's YouTube service does not answer HA-Brew Messages on the TV's internal address; it is now asked on the TV's network address too.
+- An update of *HA-Brew Messages* did not say what changed. Its release notes are now shown in the update and in the panel (click the available version).
+
 ## [0.11.0b5] - 2026-12-26
 
 Samsung: after updating HA-Brew, update the app *HA-Brew Messages* on the TV as well (1.2.1).

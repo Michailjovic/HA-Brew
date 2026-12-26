@@ -40,7 +40,7 @@ async function wait(seconds) {
   clock = end;
 }
 
-const tv = { boot: "b1", bootedAt: 0, slept: 0, frozen: 0, power: "on", running: new Set(), launches: [], refuse: 0, restOnly: false, playing: false, paused: false, frames: 0, shown: 0, lookedAt: 0, youtube: "stopped" };
+const tv = { boot: "b1", bootedAt: 0, slept: 0, frozen: 0, power: "on", running: new Set(), launches: [], refuse: 0, restOnly: false, playing: false, paused: false, frames: 0, shown: 0, lookedAt: 0, youtube: "stopped", dialDown: false };
 const awake = () => clock - tv.bootedAt + tv.extra; // CLOCK_MONOTONIC
 tv.extra = 0;
 os.uptime = () => awake() + tv.slept; // counts suspend as well
@@ -57,7 +57,10 @@ global.tizen = {
     },
   },
 };
+const LAN = "127.0.0.2"; // stands for the TV's network address
+os.networkInterfaces = () => ({ lo: [{ family: "IPv4", internal: true, address: "127.0.0.1" }], wlan0: [{ family: "IPv4", internal: false, address: LAN }] });
 const rest = http.createServer((req, res) => {
+  if (req.url === "/ws/app/YouTube" && (tv.dialDown || req.socket.localAddress !== LAN)) return req.socket.destroy(); // seen on an M70
   if (req.url === "/ws/app/YouTube") return res.end(`<?xml version="1.0"?><service><name>YouTube</name><state>${tv.youtube}</state></service>`);
   const app = req.url.split("/applications/")[1];
   if (tv.power === null) return req.socket.destroy();
@@ -128,7 +131,7 @@ async function scenario(name, run, keep = false) {
 (async () => {
   fs.mkdirSync(path.join(dir, "tmp")); fs.mkdirSync(path.join(dir, "flash"));
   fs.symlinkSync(path.join(dir, "flash"), path.join(dir, "link")); // on the TV, too, two paths lead to one folder
-  await new Promise((done) => rest.listen(0, "127.0.0.1", done));
+  await new Promise((done) => rest.listen(0, "0.0.0.0", done));
   const probe = http.createServer(); await new Promise((done) => probe.listen(0, "127.0.0.1", done));
   ports = { rest: rest.address().port, service: probe.address().port }; await new Promise((done) => probe.close(done));
 
@@ -160,6 +163,7 @@ async function scenario(name, run, keep = false) {
   await scenario("back: something plays", async () => { await open("cccccccccc.Old"); tv.playing = true; tv.running.delete("cccccccccc.Old"); await wait(25); }, true);
   await scenario("back: service restarted meanwhile", async () => { await open("dddddddddd.App"); stopService(); await wait(10); startService(); await wait(5); tv.running.delete("dddddddddd.App"); await wait(12); }, true);
   await scenario("back: YouTube", async () => { tv.youtube = "running"; await wait(10); tv.youtube = "stopped"; await wait(10); }, true);
+  await scenario("back: YouTube, no answer", async () => { tv.youtube = "running"; await wait(10); tv.dialDown = true; await wait(10); tv.dialDown = false; }, true);
   await scenario("back: YouTube to the home screen", async () => { tv.youtube = "running"; await wait(10); tv.youtube = "hidden"; await wait(20); }, true);
   await scenario("playing", async () => { tv.playing = true; await wait(6); }, true);
   await scenario("paused", async () => { tv.paused = true; await wait(6); }, true);

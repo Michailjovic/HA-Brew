@@ -21,6 +21,11 @@ def messages_version() -> str:
     return match.group(1)
 
 
+def messages_changelog() -> str:
+    """What changed in the app, newest version first (Markdown)."""
+    return (MESSAGES_DIR / "CHANGELOG.md").read_text(encoding="utf-8").strip()
+
+
 def build_messages_app(token: str) -> bytes:
     """Unsigned package; ``token`` is what the app expects with every message."""
     out = io.BytesIO()

@@ -14,7 +14,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
-from custom_components.habrew.drivers.tizen import build_messages_app, read_wgt_metadata
+from custom_components.habrew.drivers.tizen import build_messages_app, messages_changelog, read_wgt_metadata
 from custom_components.habrew.drivers.tizen.messages import MESSAGES_DIR, MESSAGES_PORT, messages_version
 
 from .test_update import setup  # noqa: F401  (fixture)
@@ -33,6 +33,8 @@ def test_package() -> None:
         config, page, script = (zf.read(n).decode() for n in ("config.xml", "index.html", "service/service.js"))
     assert 'var TOKEN = "a\\"b";' in script and f'var VERSION = "{meta.version}";' in script
     assert f"var PORT = {MESSAGES_PORT};" in script
+    # every version says what changed
+    assert messages_changelog().startswith(f"## {meta.version}\n\n- ")
     assert 'id="HaBrewMsg1.Service"' in config and '"HaBrewMsg1.Service"' in page
 
 
@@ -139,6 +141,9 @@ async def test_messages(hass: HomeAssistant, setup, sdbd, fake_tv, hass_ws_clien
     assert (await _ws(client, type="habrew/app/versions", entry_id=entry.entry_id, subentry_id=sid))["result"] == {
         "versions": []
     }
+
+    notes = await _ws(client, type="habrew/app/notes", entry_id=entry.entry_id, subentry_id=sid)
+    assert notes["result"]["notes"] == messages_changelog()
 
     # the token survives a reload; a wrong one is refused
     token = entry.runtime_data.messages_token
@@ -343,6 +348,7 @@ async def test_opening_the_app_on_the_tv(tmp_path) -> None:
         "back: something plays": [],
         "back: service restarted meanwhile": [haven],
         "back: YouTube": [haven],
+        "back: YouTube, no answer": [],
         "back: YouTube to the home screen": [],
         "playing": [],
         "paused": [],
@@ -356,6 +362,7 @@ async def test_opening_the_app_on_the_tv(tmp_path) -> None:
     states = {name: results[name]["power_on"]["playback"]["state"] for name in ("playing", "paused", "no video")}
     assert states == {"playing": "playing", "paused": "paused", "no video": "none"}
     assert results["playing"]["power_on"]["playback"]["line"] == "sdp_ovde"
+    assert results["back: YouTube"]["power_on"]["youtube"]["host"] == "127.0.0.2"  # not on 127.0.0.1
     # the choice survives a restart of the TV
     assert any("settings read from" in e for e in results["started"]["power_on"]["events"])
     info = results["chosen while watching"]["power_on"]

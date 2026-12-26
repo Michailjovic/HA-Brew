@@ -2,7 +2,7 @@
  * HA-Brew Messages, the part that runs in the background (Node.js on the TV). It
  *   - shows messages from Home Assistant in the TV's own notification banner, over whatever is on screen,
  *   - opens an app when the TV turns on, if one is chosen in HA-Brew, and if wanted also when another app closes.
- * It only listens and asks the TV itself (127.0.0.1); it never contacts anybody else.
+ * It only listens and asks the TV itself; it never contacts anybody else.
  *
  *   GET  /health                                           is it running (no message texts)
  *   POST /notify  {id, title, message, duration}           needs the header X-HA-Brew-Token
@@ -255,15 +255,38 @@ function isApp(id) {
 // Samsung's YouTube player stays in the list of running apps for good, also when "YouTube for Tizen" used it.
 // DIAL tells: running, hidden or stopped.
 var YOUTUBE = "YouTube";
-var youtubeOpen = false; // the last answer
+var youtube = { state: null, host: null, answers: {} }; // the last answer, and what each address said
 
-function askYoutube(done) {
-  request("GET", "/ws/app/YouTube", function (status, data, body) {
-    var state = status === 200 && /<state>\s*(\w+)/.exec(body);
-    if (state) youtubeOpen = state[1].toLowerCase() !== "stopped";
-    else if (status === 404) youtubeOpen = false;
-    done(youtubeOpen);
-  }, CFG.dial);
+// IP addresses only: looking up names can hang in services on the TV.
+function ownAddresses() {
+  var all = {};
+  var found = [];
+  try { all = os.networkInterfaces(); } catch (err) { /* only 127.0.0.1 then */ }
+  for (var name in all) {
+    all[name].forEach(function (item) {
+      if ((item.family === "IPv4" || item.family === 4) && !item.internal) found.push(item.address);
+    });
+  }
+  return found.concat("127.0.0.1");
+}
+
+function askYoutube(done) { // done(true when it is open)
+  var hosts = ownAddresses();
+  if (youtube.host && hosts.indexOf(youtube.host) >= 0) hosts = [youtube.host].concat(hosts.filter(function (h) { return h !== youtube.host; }));
+  (function next(i) {
+    if (i >= hosts.length) {
+      youtube.host = null; // keeps the last state: no answer does not mean closed
+      return done(youtube.state !== null && youtube.state !== "stopped");
+    }
+    request("GET", "/ws/app/YouTube", function (status, data, body) {
+      var state = status === 200 && /<state>\s*(\w+)/.exec(body);
+      youtube.answers[hosts[i]] = status;
+      if (!state) return next(i + 1);
+      youtube.host = hosts[i];
+      youtube.state = state[1].toLowerCase();
+      done(youtube.state !== "stopped");
+    }, CFG.dial, hosts[i]);
+  })(0);
 }
 
 function runningApps(done) { // done(ids | null)
@@ -361,7 +384,7 @@ function compareApps(now, plays, apps, done) {
   var first = !Object.keys(order).length;
   var gone = Object.keys(order).filter(function (app) { return apps.indexOf(app) < 0; });
   gone.forEach(function (app) {
-    log("closed: " + app + (app === front ? " (was on screen)" : "") + (plays ? ", something plays" : ""));
+    log("closed: " + app + (app === front ? " (was on screen)" : "") + (plays ? ", something plays" : "") + (playback.rate === null ? "" : ", decoder " + playback.rate + "/s"));
     delete order[app];
   });
   if (front !== null && gone.indexOf(front) >= 0) {
@@ -384,7 +407,7 @@ function compareApps(now, plays, apps, done) {
   done(!plays);
 }
 
-function request(method, path, done, port) { // done(status, JSON or null, text)
+function request(method, path, done, port, host) { // done(status, JSON or null, text)
   var finished = false;
   function finish(status, body) {
     if (finished) return;
@@ -395,7 +418,7 @@ function request(method, path, done, port) { // done(status, JSON or null, text)
     done(status, data, body);
   }
   var req = http.request(
-    { host: "127.0.0.1", port: port || CFG.rest, path: path, method: method, agent: false, headers: method === "POST" ? { "Content-Length": 0 } : {} },
+    { host: host || "127.0.0.1", port: port || CFG.rest, path: path, method: method, agent: false, headers: method === "POST" ? { "Content-Length": 0 } : {} },
     function (res) {
       var body = "";
       res.setEncoding("utf8");
@@ -581,6 +604,7 @@ function health() {
       return_to_app: config.back,
       on_screen: config.back ? frontApp() : null, // the best guess
       playback: playback,
+      youtube: youtube,
       file: configFile,
       saved: configFile !== null,
       tracking: stateFile !== null,
@@ -607,7 +631,7 @@ function debug(done) {
           var id = row.trim().split(/\s+/)[0];
           return { row: row.trim(), rate: Math.round((countRow(row, cores) - (old[id] || 0)) / seconds) };
         }).filter(function (item) { return item.rate > 0 || /sdp|mfc|dec|vid/i.test(item.row); });
-        done({ apps: ids, counted: ids && ids.filter(isApp), order: order, youtube: open, playback: playback, header: after[0], interrupts: active });
+        done({ apps: ids, counted: ids && ids.filter(isApp), order: order, youtube: youtube, playback: playback, header: after[0], interrupts: active });
       }, 2000);
     });
   });
