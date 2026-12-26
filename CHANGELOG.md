@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.0b3] - 2026-12-26
+
+Samsung: after updating HA-Brew, update the app *HA-Brew Messages* on the TV as well (1.1.0).
+
+### Added
+- **Open an app when the TV turns on** (Samsung, needs HA-Brew Messages). Choose it in the panel (pencil icon next to HA-Brew Messages → *Open when the TV turns on*) or with the new entity `select.<tv>_app_opened_at_power_on`. The TV opens the app by itself, without Home Assistant and the network, so it can be faster than an automation. It tries again when the TV is not ready yet, and it does nothing when it is not sure that the TV has just been turned on; the TV also restarts the service while somebody watches. The attributes of the entity and the diagnostics say what happened last time. Not tried on a real TV yet.
+
+### Fixed
+- Messages: the TV sometimes stops HA-Brew Messages to free memory and starts it again a little later. A message sent in between got lost; Home Assistant now keeps trying for about 20 seconds while the TV is on. A message is never shown twice.
+- `sensor.<tv>_active_app` showed *Other app* instead of *Off* on newer TVs in standby, which still answer then.
+- A rejected signature: the message now also mentions a certificate created only recently, which a TV with a wrong clock considers not valid yet.
+
 ## [0.11.0b2] - 2026-12-25
 
 0.11.0b1 was not released: Home Assistant's check of the integration (hassfest) refused the way the action was registered.

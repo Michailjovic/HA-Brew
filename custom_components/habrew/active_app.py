@@ -62,6 +62,14 @@ class ActiveAppCoordinator(DataUpdateCoordinator[ActiveApps]):
     async def _async_update_data(self) -> ActiveApps:
         self._polled_at = started = time.monotonic()
         result = ActiveApps()
+        try:
+            if await self.rest.power_state() not in (None, "on"):
+                return ActiveApps()  # in standby newer TVs still answer, also about apps
+        except DeviceError:
+            return ActiveApps()  # TV off or REST disabled
+        result.reachable = True
+        just_turned_on = self.data is None or not self.data.reachable
+        self.main.messages.async_tv_is_on(just_turned_on)
         for subentry_id in self.main.app_subentries:
             app_id = self.main.app_id(subentry_id)
             if not app_id:
@@ -69,10 +77,9 @@ class ActiveAppCoordinator(DataUpdateCoordinator[ActiveApps]):
             try:
                 status = await self.rest.app_status(app_id)
             except DeviceError:
-                return ActiveApps()  # TV off or REST disabled
+                return ActiveApps()  # turned off meanwhile
             except ValueError:
                 continue
-            result.reachable = True
             self.main.playback.async_polled(subentry_id, status is not None and status.running, started)
             if status is None:
                 continue

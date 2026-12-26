@@ -170,7 +170,9 @@ data:
     duration: 15                    # seconds, 3 to 60, default 10
 ```
 
-There is also the entity `notify.<tv>_messages` for `notify.send_message`. The action fails when the TV is off, so check first that the TV is on. The app listens on port 8195 and accepts messages only with a token that HA-Brew writes into the package.
+There is also the entity `notify.<tv>_messages` for `notify.send_message`. The action fails when the TV is off, so check first that the TV is on. While the TV is on but the app does not answer (the TV restarts it now and then), Home Assistant keeps trying for about 20 seconds. The app listens on port 8195 and accepts messages only with a token that HA-Brew writes into the package.
+
+**Open an app when the TV turns on** (new in 0.11.0b3): pencil icon next to *HA-Brew Messages* → **Open when the TV turns on**, or the entity `select.<tv>_app_opened_at_power_on`. Handy for a launcher or a Home Assistant dashboard. The TV does it by itself, without Home Assistant. If you have an automation for the same thing, turn it off once this works. The attributes `last_opened` and `last_detail` of the entity say how it went.
 
 ---
 
@@ -315,7 +317,7 @@ mode: single
 - [x] App catalog and sidebar panel
 - [x] Samsung certificates from Home Assistant (Samsung account)
 - [x] LG webOS: SSH install, Developer Mode renewal, webOS Homebrew catalog
-- [x] Playback reporting for Nuvio, messages on the TV screen (Samsung)
+- [x] Playback reporting for Nuvio, messages on the TV screen, an app at power-on (Samsung)
 - [ ] Native `.tpk` packages
 - [x] App settings, version choice, restoring lost apps, dashboard card
 - [ ] Certificate renewal helper

@@ -195,7 +195,7 @@
       "message": "The TV refused the update: the app was installed with a different author certificate than \"{certificate}\". Use the certificate the app was originally installed with."
     },
     "install_certificate": {
-      "message": "The TV rejected the signature ({error}). The certificate may have expired or was not issued for this TV."
+      "message": "The TV rejected the signature ({error}). The certificate may have expired or was not issued for this TV. If you created it today, check the clock on the TV and try again in an hour: the TV may consider it not valid yet."
     },
     "install_platform": {
       "message": "This package is not compatible with the TV's Tizen version ({error})."
@@ -265,6 +265,9 @@
     },
     "messages_unsupported": {
       "message": "HA-Brew Messages runs on {tv}, but this TV does not let it show messages."
+    },
+    "messages_outdated": {
+      "message": "{tv} has an older version of HA-Brew Messages that cannot open apps. Update it in HA-Brew; your choice is saved."
     }
   },
   "options": {
@@ -380,6 +383,14 @@
     "notify": {
       "messages": {
         "name": "Messages"
+      }
+    },
+    "select": {
+      "power_on_app": {
+        "name": "App opened at power-on",
+        "state": {
+          "none": "None"
+        }
       }
     }
   }

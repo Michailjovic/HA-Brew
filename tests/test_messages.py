@@ -8,7 +8,7 @@ import json
 import shutil
 import socket
 import zipfile
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -178,3 +178,153 @@ async def test_lg_has_no_messages(hass: HomeAssistant, setup, hass_ws_client) ->
     client = await hass_ws_client(hass)
     with patch("custom_components.habrew.websocket_api.PLATFORM_TIZEN", "other"):
         assert (await _add(hass, client, entry))["error"]["code"] == "not_supported"
+
+
+def _power(state: str | None):
+    return patch("custom_components.habrew.messages.TizenRest.power_state", AsyncMock(return_value=state))
+
+
+async def test_message_while_the_service_restarts(hass: HomeAssistant, setup, sdbd, fake_tv, hass_ws_client) -> None:  # noqa: F811
+    """The TV sometimes stops the service while it is on; the message must not get lost."""
+    entry, _ = setup
+    await _add(hass, await hass_ws_client(hass), entry)
+    token = entry.runtime_data.messages_token
+
+    async def later() -> None:
+        await asyncio.sleep(0.3)
+        await fake_tv.start(token)
+
+    with patch("custom_components.habrew.messages.RETRY_DELAYS", (0.2,) * 25):
+        with _power("on"):
+            start = hass.async_create_task(later())
+            await hass.services.async_call("notify", ACTION, {"message": "NT"}, blocking=True)
+            await start
+        assert (await fake_tv.shown())["message"] == "NT"
+
+        await fake_tv.stop()
+        with _power("standby") as asked, pytest.raises(HomeAssistantError) as err:  # does not wait for a TV that is off
+            await hass.services.async_call("notify", ACTION, {"message": "x"}, blocking=True)
+        assert err.value.translation_key == "messages_unreachable" and asked.call_count == 1
+    with (
+        patch("custom_components.habrew.messages.RETRY_DELAYS", (0.01, 0.01)),
+        _power("on") as asked,
+        pytest.raises(HomeAssistantError),
+    ):
+        await hass.services.async_call("notify", ACTION, {"message": "x"}, blocking=True)
+    assert asked.call_count == 2
+
+
+async def test_message_sent_twice_is_shown_once(hass: HomeAssistant, setup, fake_tv, hass_ws_client) -> None:  # noqa: F811
+    entry, _ = setup
+    await _add(hass, await hass_ws_client(hass), entry)
+    await fake_tv.start(entry.runtime_data.messages_token)
+    messages = entry.runtime_data.messages
+    for _ in range(50):
+        if await messages.async_health():
+            break
+        await asyncio.sleep(0.1)
+    for ident in ("a", "a", "b"):
+        assert (await messages._post("/notify", {"id": ident, "message": ident}))[0] == 200
+    assert [(await fake_tv.shown())["message"] for _ in range(2)] == ["a", "b"]
+    assert (await messages.async_health())["count"] == 2
+
+
+SELECT = "select.m70_app_opened_at_power_on"
+
+
+async def test_choose_the_app_to_open(hass: HomeAssistant, setup, fake_tv, hass_ws_client) -> None:  # noqa: F811
+    entry, _ = setup
+    client = await hass_ws_client(hass)
+    assert hass.states.get(SELECT) is None
+    sid = (await _add(hass, client, entry))["result"]["subentry_id"]
+    coordinator = entry.runtime_data
+    state = hass.states.get(SELECT)
+    assert state.state == "none" and state.attributes["options"] == ["none", "Nuvio TV"]
+
+    # chosen while the TV is off: kept, the TV gets it when it turns on
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": SELECT, "option": "Nuvio TV"}, blocking=True
+    )
+    state = hass.states.get(SELECT)
+    assert state.state == "Nuvio TV" and state.attributes["on_tv"] is False
+    await fake_tv.start(coordinator.messages_token)
+    for _ in range(50):
+        if await coordinator.messages.async_health():
+            break
+        await asyncio.sleep(0.1)
+    with (
+        patch("custom_components.habrew.active_app.TizenRest.power_state", AsyncMock(return_value="on")),
+        patch("custom_components.habrew.active_app.TizenRest.app_status", AsyncMock(return_value=None)),
+    ):
+        await coordinator.active_apps.async_refresh()
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert (await coordinator.messages.async_health())["power_on"]["app"] == "NuvioTV001.NuvioTV"
+    assert hass.states.get(SELECT).attributes["on_tv"] is True
+
+    # the panel changes the same thing, the choice survives a reload
+    overview = await _ws(client, type="habrew/overview")
+    app = next(a for a in overview["result"]["tvs"][0]["apps"] if a["subentry_id"] == sid)
+    assert app["power_on_app"] == "app1"
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(SELECT).state == "Nuvio TV"
+    update = {"type": "habrew/app/update", "entry_id": entry.entry_id}
+    result = await _ws(client, **update, subentry_id=sid, power_on_app=None)
+    assert result["success"], result
+    assert hass.states.get(SELECT).state == "none"
+    assert (await entry.runtime_data.messages.async_health())["power_on"]["app"] is None
+    for target, chosen in (("app1", "app1"), (sid, sid)):
+        result = await _ws(client, **update, subentry_id=target, power_on_app=chosen)
+        assert result["error"]["code"] == "not_supported"
+
+    # an app from before 0.11.0b3 on the TV
+    with patch.object(entry.runtime_data.messages, "async_health", AsyncMock(return_value={"version": "1.0.0"})):
+        result = await _ws(client, **update, subentry_id=sid, power_on_app="app1")
+    assert result["error"]["code"] == "messages_outdated"
+
+
+async def test_opening_the_app_on_the_tv(tmp_path) -> None:
+    """The service on a simulated TV: when it opens the app and, more importantly, when it does not."""
+    if shutil.which("node") is None:
+        pytest.skip("needs Node.js")
+    with zipfile.ZipFile(io.BytesIO(build_messages_app("t"))) as zf:
+        (tmp_path / "service.js").write_bytes(zf.read("service/service.js"))
+    (tmp_path / "tv").mkdir()
+    process = await asyncio.create_subprocess_exec(
+        "node",
+        str(MESSAGES_DIR.parents[4] / "tests" / "power_on_harness.js"),
+        str(tmp_path / "service.js"),
+        str(tmp_path / "tv"),
+        stdout=asyncio.subprocess.PIPE,
+    )
+    out, _ = await asyncio.wait_for(process.communicate(), 60)
+    results = json.loads(out)
+    haven = "haven.Haven"
+    assert {name: r["launches"] for name, r in results.items()} == {
+        "chosen while watching": [],
+        "restarted while watching": [],
+        "standby": [haven],
+        "standby without the API": [],
+        "suspended": [haven],
+        "suspended, service restarted": [haven],
+        "standby, service restarted": [haven],
+        "standby, service back much later": [],
+        "started": [haven],
+        "started slowly": [haven],
+        "started slowly, app open": [],
+        "service first run late": [],
+        "refused at first": [f"rest:{haven}"],
+        "only the API may open apps": [f"rest:{haven}"],
+        "never opens": [],
+        "turned off again": [],
+        "nothing chosen": [],
+    }
+    info = results["chosen while watching"]["power_on"]
+    assert (info["app"], info["other_apps"], info["saved"], info["tracking"]) == (
+        haven,
+        ["NuvioTV001.NuvioTV"],
+        True,
+        True,
+    )
+    assert "already open" in results["started slowly, app open"]["power_on"]["result"]["detail"]
+    assert results["never opens"]["power_on"]["result"]["opened"] is False

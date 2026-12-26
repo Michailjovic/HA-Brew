@@ -1,13 +1,15 @@
 """Messages from Home Assistant on the screen of a Samsung TV.
 
 HA-Brew installs its own small app on the TV ("HA-Brew Messages", drivers/tizen/messages). It listens on the
-local network and shows what it gets in the TV's notification banner, over whatever is on screen.
+local network and shows what it gets in the TV's notification banner, over whatever is on screen. It also opens
+an app when the TV turns on; which one is chosen here and kept on the TV, so that works without Home Assistant.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import uuid
 from collections.abc import Callable, Coroutine
 from typing import TYPE_CHECKING, Any
 
@@ -15,7 +17,7 @@ import aiohttp
 from homeassistant.components.notify import ATTR_DATA, ATTR_TITLE, BaseNotificationService
 from homeassistant.components.notify import DOMAIN as NOTIFY_DOMAIN
 from homeassistant.const import CONF_HOST
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import slugify
@@ -23,6 +25,7 @@ from homeassistant.util import slugify
 from .const import CONF_SOURCE, DOMAIN, SOURCE_MESSAGES
 from .drivers.base import DeviceError
 from .drivers.tizen.messages import MESSAGES_PORT
+from .drivers.tizen.rest import TizenRest
 
 if TYPE_CHECKING:
     from .coordinator import HabrewCoordinator
@@ -33,6 +36,8 @@ DEFAULT_DURATION = 10  # seconds
 MIN_DURATION, MAX_DURATION = 3, 60
 MAX_TITLE, MAX_MESSAGE = 100, 1000
 TIMEOUT = aiohttp.ClientTimeout(total=5)
+# The TV sometimes stops the service (it needs the memory) and starts it again a little later.
+RETRY_DELAYS = (2, 3, 5, 5, 5)
 START_ATTEMPTS = 6  # how often the app is asked after an install whether it runs
 START_DELAY = 2
 
@@ -50,6 +55,11 @@ class TvMessages:
     def __init__(self, hass: HomeAssistant, coordinator: HabrewCoordinator) -> None:
         self.hass = hass
         self.coordinator = coordinator
+        self.rest = TizenRest(
+            async_get_clientsession(hass, verify_ssl=False), coordinator.config_entry.data.get(CONF_HOST, "")
+        )
+        self.power_on: dict[str, Any] | None = None  # what the app on the TV says about opening an app
+        self._syncing = False
 
     def _url(self, path: str) -> str:
         return f"http://{self.coordinator.config_entry.data[CONF_HOST]}:{MESSAGES_PORT}{path}"
@@ -70,30 +80,101 @@ class TvMessages:
             return None
         return data if isinstance(data, dict) and data.get("app") == "ha-brew-messages" else None
 
+    async def _tv_is_on(self) -> bool:
+        try:
+            return await self.rest.power_state() in (None, "on")
+        except DeviceError:
+            return False
+
     async def async_send(self, message: str, title: str | None = None, duration: Any = None) -> None:
         try:
             seconds = int(float(duration)) if duration is not None else DEFAULT_DURATION
         except (TypeError, ValueError):
             seconds = DEFAULT_DURATION
         body = {
+            "id": uuid.uuid4().hex,  # the TV shows a message sent twice only once
             "title": (title or "Home Assistant").strip()[:MAX_TITLE],
             "message": message.strip()[:MAX_MESSAGE],
             "duration": max(MIN_DURATION, min(MAX_DURATION, seconds)),
         }
-        try:
-            async with async_get_clientsession(self.hass).post(
-                self._url("/notify"),
-                json=body,
-                headers={"X-HA-Brew-Token": self.coordinator.messages_token},
-                timeout=TIMEOUT,
-            ) as resp:
-                status, text = resp.status, await resp.text()
-        except (aiohttp.ClientError, TimeoutError) as err:
-            raise self._error("messages_unreachable", str(err) or type(err).__name__) from err
+        for delay in (*RETRY_DELAYS, None):
+            try:
+                status, text = await self._post("/notify", body)
+                break
+            except (aiohttp.ClientError, TimeoutError) as err:
+                if delay is None or not await self._tv_is_on():
+                    raise self._error("messages_unreachable", str(err) or type(err).__name__) from err
+                _LOGGER.debug("HA-Brew Messages does not answer (%s), trying again in %s s", err, delay)
+            await asyncio.sleep(delay)
         if status == 403:
             raise self._error("messages_rejected")
         if status != 200:
             raise self._error("messages_failed", text[:200])
+
+    async def _post(self, path: str, body: dict[str, Any]) -> tuple[int, str]:
+        async with async_get_clientsession(self.hass).post(
+            self._url(path),
+            json=body,
+            headers={"X-HA-Brew-Token": self.coordinator.messages_token},
+            timeout=TIMEOUT,
+        ) as resp:
+            return resp.status, await resp.text()
+
+    # ------------------------------------------------------------------ an app when the TV turns on
+
+    @callback
+    def async_tv_is_on(self, just_turned_on: bool) -> None:
+        """Called with every poll while the TV is on."""
+        if messages_subentry(self.coordinator) is None or self._syncing:
+            return
+        if just_turned_on or self.power_on is None or self.coordinator.power_on_app:
+            self.coordinator.config_entry.async_create_background_task(
+                self.hass, self.async_sync(), f"{DOMAIN} messages sync"
+            )
+
+    def _wanted(self) -> dict[str, Any]:
+        """The choice as the TV gets it."""
+        coordinator = self.coordinator
+        own = messages_subentry(coordinator)
+        chosen = coordinator.app_id(coordinator.power_on_app) if coordinator.power_on_app else None
+        others = {coordinator.app_id(sid) for sid in coordinator.app_subentries if sid != own} - {None, chosen}
+        return {"power_on_app": chosen, "other_apps": sorted(others)}
+
+    async def async_sync(self, raise_errors: bool = False) -> None:
+        """Make the TV know the chosen app and read what it did last time. Quiet while the TV is off."""
+        self._syncing = True
+        try:
+            info = await self._sync(raise_errors)
+        finally:
+            self._syncing = False
+        if info is not None and info != self.power_on:
+            self.power_on = info
+            self.coordinator.async_update_listeners()
+
+    async def _sync(self, raise_errors: bool) -> dict[str, Any] | None:
+        health = await self.async_health()
+        if health is None:
+            return None
+        info = health.get("power_on")
+        if not isinstance(info, dict):  # version 1.0.0
+            if raise_errors and self.coordinator.power_on_app:
+                raise self._error("messages_outdated")
+            return {}
+        wanted = self._wanted()
+        if {"power_on_app": info.get("app"), "other_apps": info.get("other_apps")} != wanted:
+            try:
+                status, text = await self._post("/config", wanted)
+            except (aiohttp.ClientError, TimeoutError) as err:
+                _LOGGER.debug("The app to open could not be sent to the TV: %s", err)
+                return None  # the next poll tries again
+            if status != 200:
+                _LOGGER.debug("The TV refused the app to open: HTTP %s %s", status, text[:200])
+                if raise_errors:
+                    raise self._error("messages_rejected")
+                return None
+            info = (await self.async_health() or {}).get("power_on") or info
+        # what changes all the time would only write new states
+        return {key: info.get(key) for key in ("app", "saved", "tracking", "result")}
 
     async def async_ensure_running(self, version: str) -> None:
         """After an install: the TV does not start the service by itself, opening the app does."""
@@ -104,6 +185,7 @@ class TvMessages:
             if health and health.get("version") == version:
                 if not health.get("supported"):
                     raise self._error("messages_unsupported")
+                await self.async_sync()
                 return
             if attempt == 1:
                 try:

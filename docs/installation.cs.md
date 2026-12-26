@@ -197,7 +197,18 @@ data:
     duration: 15   # sekundy, 3 až 60, výchozí 10
 ```
 
-nebo entitu `notify.<televize>_messages` s akcí `notify.send_message`. Když je televize vypnutá, akce skončí chybou, proto nejdřív ověřte, že je zapnutá.
+nebo entitu `notify.<televize>_messages` s akcí `notify.send_message`. Když je televize vypnutá, akce skončí chybou, proto nejdřív ověřte, že je zapnutá. Když je televize zapnutá, ale aplikace neodpovídá (televize ji občas restartuje), zkouší to Home Assistant asi 20 sekund znovu.
+
+### Otevřít aplikaci po zapnutí TV (Samsung)
+
+*HA-Brew Messages* umí po zapnutí televize také otevřít aplikaci, třeba launcher nebo dashboard Home Assistantu. Televize to udělá sama, bez Home Assistantu.
+
+1. Nainstalujte nebo aktualizujte *HA-Brew Messages* na verzi 1.1.0 nebo novější.
+2. Tužka u této aplikace → **Po zapnutí TV otevřít** → vyberte aplikaci → uložte. Nebo použijte entitu `select.<televize>_app_opened_at_power_on` („Aplikace po zapnutí TV“). Když je televize vypnutá, dozví se o volbě při nejbližším zapnutí a použije ji až při dalším.
+3. Televizi vypněte, počkejte aspoň 20 sekund a zapněte ji.
+4. Pokud stejnou aplikaci spouští automatizace, vypněte ji, až tohle bude fungovat.
+
+Televize restartuje službu na pozadí i během sledování. HA-Brew Messages proto aplikaci otevře, jen když má jistotu, že se televize právě zapnula; při pochybnostech neudělá nic. Co se stalo, ukazují atributy entity: `last_attempt`, `last_opened`, `last_reason` (`boot`, `sleep` nebo `standby`) a `last_detail`. Atribut `on_tv` říká, jestli televize vaši volbu už zná. Podrobnosti jsou v diagnostice a na adrese `http://<adresa televize>:8195/health`.
 
 ### Karta na dashboard
 
@@ -235,6 +246,7 @@ HA-Brew pak na televizi čeká až 60 sekund.
 | Televize není dostupná | Televize je vypnutá a není nastavené probuzení, Developer Mode je vypnutý nebo (Samsung) se změnila Host PC IP. |
 | Televize aplikaci neodinstalovala | Některé televize Samsung od roku 2021 příkaz k odinstalaci ignorují. Odstraňte aplikaci přímo v televizi: *Aplikace* → vyberte ji → *Odstranit*. |
 | HA-Brew Messages neodpovídá (Samsung) | Je televize zapnutá? Po výpadku proudu může služba potřebovat minutu nebo dvě. Když neodpovídá ani potom, spusťte aplikaci z panelu (▶) nebo ji nainstalujte znovu. |
+| Vybraná aplikace se po zapnutí TV neotevře (Samsung) | Podívejte se na atributy entity `select.<televize>_app_opened_at_power_on`. `on_tv: false` → televizi zapněte, počkejte minutu, vypněte ji a znovu zapněte. Když se `last_attempt` nemění, otevřete `http://<adresa televize>:8195/health` a text přiložte k hlášení na GitHubu. Když se aplikace otevře, ale překryje ji domovská obrazovka televize, vypněte v televizi *Start with Smart Hub Home*. |
 | Upozornění na Developer Mode v Opravách (LG) | Zapněte televizi, otevřete Developer Mode a dejte *Extend*, nebo v Home Assistantu stiskněte **Prodloužit Developer Mode**. Pokud je Dev Mode vypnutý, přihlaste se znovu a zapněte ho. |
 
 ### Nahlášení problému

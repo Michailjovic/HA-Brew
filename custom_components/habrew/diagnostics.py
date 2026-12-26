@@ -26,6 +26,7 @@ from .const import (
 )
 from .coordinator import HabrewConfigEntry
 from .drivers.base import DeviceError
+from .messages import messages_subentry
 
 # keys anywhere in the output whose values identify the user, the TV or unlock it
 TO_REDACT = {
@@ -77,6 +78,11 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: HabrewC
             "errors": data.errors,
             "devmode": asdict(data.devmode) if data.devmode else None,
         }
+        if messages_subentry(coordinator) is not None:
+            out["messages"] = {
+                "power_on_app": coordinator.power_on_app,
+                "tv": await coordinator.messages.async_health(),
+            }
         out["live"] = await _live(coordinator)
     return async_redact_data(out, TO_REDACT)
 

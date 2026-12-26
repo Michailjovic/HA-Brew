@@ -277,7 +277,8 @@ async def test_active_app_sensor(hass: HomeAssistant, setup) -> None:
         assert app_id == "NuvioTV001.NuvioTV"
         return AppStatus(app_id, True, True)
 
-    with patch("custom_components.habrew.active_app.TizenRest.app_status", visible):
+    power = patch("custom_components.habrew.active_app.TizenRest.power_state", AsyncMock(return_value="on"))
+    with power, patch("custom_components.habrew.active_app.TizenRest.app_status", visible):
         async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=20))
         await hass.async_block_till_done()
     state = hass.states.get(entity)
@@ -288,16 +289,24 @@ async def test_active_app_sensor(hass: HomeAssistant, setup) -> None:
     async def background(self, app_id):
         return AppStatus(app_id, True, False)
 
-    with patch("custom_components.habrew.active_app.TizenRest.app_status", background):
+    with power, patch("custom_components.habrew.active_app.TizenRest.app_status", background):
         async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=40))
         await hass.async_block_till_done()
     assert hass.states.get(entity).state == "other"
 
+    # in standby newer TVs answer as if they were on, only PowerState says otherwise
+    standby = patch("custom_components.habrew.active_app.TizenRest.power_state", AsyncMock(return_value="standby"))
+    with standby, patch("custom_components.habrew.active_app.TizenRest.app_status", background):
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=60))
+        await hass.async_block_till_done()
+    assert hass.states.get(entity).state == "off"
+    assert hass.states.get(entity).attributes["running"] == []
+
     async def offline(self, app_id):
         raise DeviceConnectError("refused")
 
-    with patch("custom_components.habrew.active_app.TizenRest.app_status", offline):
-        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=60))
+    with power, patch("custom_components.habrew.active_app.TizenRest.app_status", offline):
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=80))
         await hass.async_block_till_done()
     assert hass.states.get(entity).state == "off"
 
@@ -316,6 +325,11 @@ async def test_rest_client(hass: HomeAssistant, aioclient_mock) -> None:
     status = await rest.app_status("a.b")
     assert status is not None and status.running and not status.visible
     assert await rest.app_status("c.d") is None  # remembered port 8002, app unknown
+    aioclient_mock.get("https://tv:8002/api/v2/", text='{"device":{"PowerState":"Standby"}}')
+    assert await rest.power_state() == "standby"
+    aioclient_mock.clear_requests()
+    aioclient_mock.get("https://tv:8002/api/v2/", text='{"device":{"name":"old TV"}}')
+    assert await rest.power_state() is None
 
     aioclient_mock.clear_requests()
     aioclient_mock.get("https://tv:8002/api/v2/applications/a.b", exc=TimeoutError())

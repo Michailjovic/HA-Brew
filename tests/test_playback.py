@@ -9,7 +9,7 @@ import subprocess
 import zipfile
 from datetime import timedelta
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -144,7 +144,10 @@ async def test_closed_app_and_active_app(hass: HomeAssistant, setup, hass_ws_cli
                 raise DeviceConnectError("off")
             return AppStatus(app_id, running, False)
 
-        with patch("custom_components.habrew.active_app.TizenRest.app_status", status):
+        with (
+            patch("custom_components.habrew.active_app.TizenRest.power_state", AsyncMock(return_value="on")),
+            patch("custom_components.habrew.active_app.TizenRest.app_status", status),
+        ):
             await entry.runtime_data.active_apps.async_refresh()
             await hass.async_block_till_done()
 

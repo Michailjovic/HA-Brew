@@ -266,6 +266,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
         self.playback = PlaybackReceiver(hass, self)
         self._messages_token = ""
         self.messages = TvMessages(hass, self)
+        self.power_on_app: str | None = None  # app subentry HA-Brew Messages opens when the TV turns on
 
     # ------------------------------------------------------------------ helpers
 
@@ -343,6 +344,13 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
             self._save()
         return self._messages_token
 
+    async def async_set_power_on_app(self, subentry_id: str | None) -> None:
+        """Choose what the TV opens when it turns on (None = nothing) and tell the TV if it is on."""
+        self.power_on_app = subentry_id
+        self._save()
+        self.async_update_listeners()
+        await self.messages.async_sync(raise_errors=True)
+
     def is_pinned(self, subentry_id: str) -> bool:
         subentry = self.config_entry.subentries.get(subentry_id)
         return bool(subentry and subentry.data.get(CONF_PIN))
@@ -411,6 +419,8 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
         self.installed_releases = {k: v for k, v in (stored.get("installed") or {}).items() if k in self.app_subentries}
         self._playback_webhooks = {k: v for k, v in stored.get("playback", {}).items() if k in self.app_subentries}
         self._messages_token = stored.get("messages_token") or ""
+        power_on_app = stored.get("power_on_app")
+        self.power_on_app = power_on_app if power_on_app in self.app_subentries else None
         self.seen = {k for k in stored.get("seen", self.installed_releases) if k in self.app_subentries}
         await self.hass.async_add_executor_job(self._clean_cache, set(self.app_subentries))
         self.data = HabrewData(
@@ -433,6 +443,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
             "seen": sorted(self.seen),
             "playback": self._playback_webhooks,
             "messages_token": self._messages_token,
+            "power_on_app": self.power_on_app,
         }
         if self.is_webos:
             out["devmode"] = asdict(self.data.devmode) if self.data.devmode else None

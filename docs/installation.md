@@ -197,7 +197,18 @@ data:
     duration: 15   # seconds, 3 to 60, default 10
 ```
 
-or the entity `notify.<tv>_messages` with `notify.send_message`. The action fails when the TV is off, so check first that it is on.
+or the entity `notify.<tv>_messages` with `notify.send_message`. The action fails when the TV is off, so check first that it is on. While the TV is on but the app does not answer (the TV restarts it now and then), Home Assistant keeps trying for about 20 seconds.
+
+### Open an app when the TV turns on (Samsung)
+
+*HA-Brew Messages* can also open an app when the TV turns on, for example a launcher or a Home Assistant dashboard. The TV does it by itself, without Home Assistant.
+
+1. Install or update *HA-Brew Messages* to version 1.1.0 or newer.
+2. Pencil icon next to it → **Open when the TV turns on** → choose the app → **Save changes**. Or use the entity `select.<tv>_app_opened_at_power_on`. If the TV is off, it learns the choice the next time it turns on and uses it from the time after that.
+3. Turn the TV off, wait at least 20 seconds and turn it on again.
+4. If you have an automation that starts the same app, turn it off once this works.
+
+The TV also restarts the app's service while somebody watches. So HA-Brew Messages opens the app only when it is sure that the TV has just been turned on; when in doubt it does nothing. The attributes of the entity tell what happened: `last_attempt`, `last_opened`, `last_reason` (`boot`, `sleep` or `standby`) and `last_detail`. `on_tv` says whether the TV already knows your choice. More is in the diagnostics file and on `http://<TV address>:8195/health`.
 
 ### Dashboard card
 
@@ -235,6 +246,7 @@ HA-Brew then waits up to 60 seconds for the TV.
 | TV not reachable | TV off and no wake-up method set, Developer Mode off, or (Samsung) the Host PC IP was changed. |
 | The TV did not remove the app | Some Samsung TVs from 2021 on ignore uninstall commands. Remove the app on the TV: *Apps* → select it → *Delete*. |
 | HA-Brew Messages does not answer (Samsung) | TV on? After a power cut the service may need a minute or two. If it still does not answer, launch the app from the panel (▶) or install it again. |
+| The chosen app does not open when the TV turns on (Samsung) | Look at the attributes of `select.<tv>_app_opened_at_power_on`. `on_tv: false` → turn the TV on, wait a minute, turn it off and on again. If `last_attempt` does not change, open `http://<TV address>:8195/health` and attach the text to a GitHub issue. If the app opens but the TV's home screen covers it, turn off *Start with Smart Hub Home* on the TV. |
 | Developer Mode notice in Repairs (LG) | Turn the TV on, open Developer Mode and press *Extend*, or press **Extend Developer Mode** in Home Assistant. If Dev Mode is off, sign in again and switch it on. |
 
 ### Reporting a problem

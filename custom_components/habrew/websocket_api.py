@@ -207,6 +207,9 @@ def _serialize_entry(hass: HomeAssistant, entry: HabrewConfigEntry, catalog: Cat
                 "pin": sub.data.get(CONF_PIN),
                 "playback": bool(sub.data.get(CONF_PLAYBACK)),
                 "playback_supported": bool(coordinator and playback_supported(coordinator, sid)),
+                "power_on_app": coordinator.power_on_app
+                if coordinator and sub.data.get(CONF_SOURCE) == SOURCE_MESSAGES
+                else None,
                 "settings_spec": settings,
                 "settings_set": sorted(sub.data.get(CONF_SETTINGS) or {}),  # keys only, values may be secret
                 "settings_missing": bool(coordinator and coordinator.settings_missing(sid)),
@@ -442,6 +445,7 @@ async def _new_app(hass: HomeAssistant, entry: HabrewConfigEntry, msg: dict[str,
         vol.Optional("settings"): {str: str},
         vol.Optional("pin"): vol.Any(None, str),
         vol.Optional("playback"): bool,
+        vol.Optional("power_on_app"): vol.Any(None, str),
     }
 )
 @websocket_api.async_response
@@ -478,6 +482,14 @@ async def ws_app_update(hass: HomeAssistant, connection: websocket_api.ActiveCon
                 if not playback_supported(coordinator, sub.subentry_id):
                     raise _InputError("playback_unsupported", "This app cannot report playback")
                 data[CONF_PLAYBACK] = True
+        if "power_on_app" in msg:
+            if data.get(CONF_SOURCE) != SOURCE_MESSAGES:
+                raise _InputError("not_supported", "Only HA-Brew Messages can open an app")
+            if msg["power_on_app"] is not None:
+                chosen = _app(entry, msg["power_on_app"])
+                if chosen is sub:
+                    raise _InputError("not_supported", "Choose another app")
+            await coordinator.async_set_power_on_app(msg["power_on_app"])
         if "pin" in msg:
             pin = msg["pin"]
             if pin and pin.startswith(PIN_LOCAL):

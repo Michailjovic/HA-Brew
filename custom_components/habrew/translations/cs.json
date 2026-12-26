@@ -195,7 +195,7 @@
       "message": "Televize aktualizaci odmítla: aplikace byla nainstalována jiným autorským certifikátem než „{certificate}“. Použij certifikát, kterým byla aplikace původně nainstalována."
     },
     "install_certificate": {
-      "message": "Televize odmítla podpis ({error}). Certifikát mohl vypršet nebo nebyl vydán pro tuto televizi."
+      "message": "Televize odmítla podpis ({error}). Certifikát mohl vypršet nebo nebyl vydán pro tuto televizi. Pokud jste ho vytvořili dnes, zkontrolujte na televizi hodiny a zkuste to za hodinu znovu: televize ho může považovat za ještě neplatný."
     },
     "install_platform": {
       "message": "Balíček není kompatibilní s verzí Tizenu v televizi ({error})."
@@ -265,6 +265,9 @@
     },
     "messages_unsupported": {
       "message": "HA-Brew Messages na {tv} běží, ale tahle televize jí nedovolí zprávy zobrazovat."
+    },
+    "messages_outdated": {
+      "message": "{tv} má starší verzi HA-Brew Messages, která neumí otevírat aplikace. Aktualizujte ji v HA-Brew, volba zůstane uložená."
     }
   },
   "options": {
@@ -380,6 +383,14 @@
     "notify": {
       "messages": {
         "name": "Zprávy"
+      }
+    },
+    "select": {
+      "power_on_app": {
+        "name": "Aplikace po zapnutí TV",
+        "state": {
+          "none": "Žádná"
+        }
       }
     }
   }

@@ -162,6 +162,10 @@ const STRINGS = {
     messages_add: "Messages on the TV screen",
     messages_hint: "Installs HA-Brew Messages, a small app that shows messages from Home Assistant over whatever is on screen. You get an action and a notify entity for your automations. It needs a Samsung certificate with the Partner level.",
     messages_src: "Part of HA-Brew",
+    power_on: "Open when the TV turns on",
+    power_on_none: "Nothing",
+    power_on_hint: "The TV opens the app by itself, without Home Assistant. Needs HA-Brew Messages 1.1.0 or newer.",
+    power_on_chip: "At power-on: {app}",
     messages_test: "Show a test message",
     messages_test_text: "Messages from Home Assistant work.",
     messages_sent: "Message sent, look at the TV.",
@@ -326,6 +330,10 @@ const STRINGS = {
     messages_add: "Zprávy na obrazovce TV",
     messages_hint: "Nainstaluje HA-Brew Messages, malou aplikaci, která ukazuje zprávy z Home Assistantu přes cokoliv, co je zrovna na obrazovce. Pro automatizace dostaneš akci a notify entitu. Potřebuje certifikát Samsung úrovně Partner.",
     messages_src: "Součást HA-Brew",
+    power_on: "Po zapnutí TV otevřít",
+    power_on_none: "Nic",
+    power_on_hint: "Televize aplikaci otevře sama, bez Home Assistantu. Potřebuje HA-Brew Messages 1.1.0 nebo novější.",
+    power_on_chip: "Po zapnutí: {app}",
     messages_test: "Ukázat zkušební zprávu",
     messages_test_text: "Zprávy z Home Assistantu fungují. Příliš žluťoučký kůň.",
     messages_sent: "Zpráva odeslaná, podívej se na TV.",
@@ -764,6 +772,7 @@ class HaBrewPanel extends HTMLElement {
       if (typed) payload.settings = settings;
       const playback = fd.playback === "on";
       if (app.playback_supported && playback !== app.playback) payload.playback = playback;
+      if ("power_on_app" in fd && (fd.power_on_app || null) !== (app.power_on_app || null)) payload.power_on_app = fd.power_on_app || null;
       if ("pin" in fd && fd.pin !== "keep" && (fd.pin || null) !== (app.pin || null)) payload.pin = fd.pin || null;
       const result = await this._run("form", () => this._ws("app/update", payload), null, onError);
       if (!result) return;
@@ -1016,6 +1025,7 @@ class HaBrewPanel extends HTMLElement {
     const editBtn = `<button class="icon-btn" title="${this.t("edit")}" data-action="${editing ? "form-cancel" : "form-edit"}" data-entry="${tv.entry_id}" data-sub="${a.subentry_id}"><ha-icon icon="mdi:pencil-outline"></ha-icon></button>`;
     const chips = [
       a.missing ? `<span class="chip warn">${this.t("missing")}</span>` : "",
+      a.power_on_app ? `<span class="chip">${this.t("power_on_chip", { app: esc(tv.apps.find((o) => o.subentry_id === a.power_on_app)?.title || "?") })}</span>` : "",
       a.pin ? `<span class="chip">${this.t("pinned", { v: esc(a.latest_version || "?") })}</span>` : "",
     ].join("");
     const latest = a.latest_version
@@ -1151,9 +1161,19 @@ class HaBrewPanel extends HTMLElement {
       ${a.source === "github" ? `<label class="check"><input type="checkbox" name="include_prereleases" ${a.prereleases ? "checked" : ""}> ${this.t("prereleases")}</label>` : ""}
       ${tv.certificates.length > 1 ? `<div class="hint form-hint">${this.t("cert_change_hint")}</div>` : ""}
       ${a.playback_supported ? `<label class="check"><input type="checkbox" name="playback" ${a.playback ? "checked" : ""}> ${this.t("playback")}</label><div class="hint form-hint">${this.t("playback_hint")}</div>` : ""}
+      ${a.source === "messages" ? this._powerOnField(tv, a) : ""}
       ${this._settingsFields(a.settings_spec, a.settings_set)}
       ${this._formButtons(false, this.t("save_changes"))}
     </form>`;
+  }
+
+  _powerOnField(tv, a) {
+    const options = tv.apps
+      .filter((o) => o.subentry_id !== a.subentry_id)
+      .map((o) => `<option value="${esc(o.subentry_id)}" ${o.subentry_id === a.power_on_app ? "selected" : ""}>${esc(o.title)}</option>`)
+      .join("");
+    return `<label>${this.t("power_on")}<select name="power_on_app"><option value="">${this.t("power_on_none")}</option>${options}</select></label>
+      <div class="hint form-hint">${this.t("power_on_hint")}</div>`;
   }
 
   _manageForm(tv, a) {
