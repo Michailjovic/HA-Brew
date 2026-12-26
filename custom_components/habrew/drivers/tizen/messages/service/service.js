@@ -7,6 +7,7 @@
  *   GET  /health                                           is it running (no message texts)
  *   POST /notify  {id, title, message, duration}           needs the header X-HA-Brew-Token
  *   POST /config  {power_on_app, other_apps, return_to_app}  needs the header X-HA-Brew-Token
+ *   POST /youtube {open}                                   needs the header X-HA-Brew-Token
  *   GET  /debug                                            beta only: running apps, activity of the video decoder
  *
  * ES5, no dependencies. The token is written into the package when HA-Brew installs it.
@@ -68,7 +69,6 @@ function text(err) {
 
 var CFG = {
   rest: 8001, // the TV's own API
-  dial: 8080, // the TV's DIAL server, which knows whether YouTube is open
   poll: 2000,
   backPoll: 1500, // while watching for closed apps
   settle: 3, // seconds after an app closed in which another one may still open
@@ -253,41 +253,10 @@ function isApp(id) {
 }
 
 // Samsung's YouTube player stays in the list of running apps for good, also when "YouTube for Tizen" used it.
-// DIAL tells: running, hidden or stopped.
+// The TV's DIAL server knows whether YouTube is open, but answers only to other devices (401 to apps on the TV),
+// so Home Assistant asks it and passes the answer on: POST /youtube {open: true | false}.
 var YOUTUBE = "YouTube";
-var youtube = { state: null, host: null, answers: {} }; // the last answer, and what each address said
-
-// IP addresses only: looking up names can hang in services on the TV.
-function ownAddresses() {
-  var all = {};
-  var found = [];
-  try { all = os.networkInterfaces(); } catch (err) { /* only 127.0.0.1 then */ }
-  for (var name in all) {
-    all[name].forEach(function (item) {
-      if ((item.family === "IPv4" || item.family === 4) && !item.internal) found.push(item.address);
-    });
-  }
-  return found.concat("127.0.0.1");
-}
-
-function askYoutube(done) { // done(true when it is open)
-  var hosts = ownAddresses();
-  if (youtube.host && hosts.indexOf(youtube.host) >= 0) hosts = [youtube.host].concat(hosts.filter(function (h) { return h !== youtube.host; }));
-  (function next(i) {
-    if (i >= hosts.length) {
-      youtube.host = null; // keeps the last state: no answer does not mean closed
-      return done(youtube.state !== null && youtube.state !== "stopped");
-    }
-    request("GET", "/ws/app/YouTube", function (status, data, body) {
-      var state = status === 200 && /<state>\s*(\w+)/.exec(body);
-      youtube.answers[hosts[i]] = status;
-      if (!state) return next(i + 1);
-      youtube.host = hosts[i];
-      youtube.state = state[1].toLowerCase();
-      done(youtube.state !== "stopped");
-    }, CFG.dial, hosts[i]);
-  })(0);
-}
+var youtubeOpen = null; // null = Home Assistant has not said yet
 
 function runningApps(done) { // done(ids | null)
   var answered = false;
@@ -375,7 +344,8 @@ function watchApps(now, done) { // done(true) = another app closed, show the cho
   var plays = playback.state === "playing";
   runningApps(function (ids) {
     if (!ids) return done(false);
-    askYoutube(function (open) { compareApps(now, plays, ids.filter(isApp).concat(open ? YOUTUBE : []), done); });
+    var open = youtubeOpen === null ? !!order[YOUTUBE] : youtubeOpen; // not said yet = as before
+    compareApps(now, plays, ids.filter(isApp).concat(open ? YOUTUBE : []), done);
   });
 }
 
@@ -407,7 +377,7 @@ function compareApps(now, plays, apps, done) {
   done(!plays);
 }
 
-function request(method, path, done, port, host) { // done(status, JSON or null, text)
+function request(method, path, done) {
   var finished = false;
   function finish(status, body) {
     if (finished) return;
@@ -415,10 +385,10 @@ function request(method, path, done, port, host) { // done(status, JSON or null,
     clearTimeout(limit);
     var data = null;
     try { data = JSON.parse(body); } catch (err) { /* not JSON */ }
-    done(status, data, body);
+    done(status, data);
   }
   var req = http.request(
-    { host: host || "127.0.0.1", port: port || CFG.rest, path: path, method: method, agent: false, headers: method === "POST" ? { "Content-Length": 0 } : {} },
+    { host: "127.0.0.1", port: CFG.rest, path: path, method: method, agent: false, headers: method === "POST" ? { "Content-Length": 0 } : {} },
     function (res) {
       var body = "";
       res.setEncoding("utf8");
@@ -604,7 +574,7 @@ function health() {
       return_to_app: config.back,
       on_screen: config.back ? frontApp() : null, // the best guess
       playback: playback,
-      youtube: youtube,
+      youtube_open: youtubeOpen,
       file: configFile,
       saved: configFile !== null,
       tracking: stateFile !== null,
@@ -620,27 +590,25 @@ function debug(done) {
   var before = interruptRows();
   var started = look().mono;
   runningApps(function (ids) {
-    askYoutube(function (open) {
-      setTimeout(function () {
-        var after = interruptRows();
-        var cores = countCores(after);
-        var old = {};
-        before.forEach(function (row) { old[row.trim().split(/\s+/)[0]] = countRow(row, cores); });
-        var seconds = look().mono - started;
-        var active = after.slice(1).map(function (row) {
-          var id = row.trim().split(/\s+/)[0];
-          return { row: row.trim(), rate: Math.round((countRow(row, cores) - (old[id] || 0)) / seconds) };
-        }).filter(function (item) { return item.rate > 0 || /sdp|mfc|dec|vid/i.test(item.row); });
-        done({ apps: ids, counted: ids && ids.filter(isApp), order: order, youtube: youtube, playback: playback, header: after[0], interrupts: active });
-      }, 2000);
-    });
+    setTimeout(function () {
+      var after = interruptRows();
+      var cores = countCores(after);
+      var old = {};
+      before.forEach(function (row) { old[row.trim().split(/\s+/)[0]] = countRow(row, cores); });
+      var seconds = look().mono - started;
+      var active = after.slice(1).map(function (row) {
+        var id = row.trim().split(/\s+/)[0];
+        return { row: row.trim(), rate: Math.round((countRow(row, cores) - (old[id] || 0)) / seconds) };
+      }).filter(function (item) { return item.rate > 0 || /sdp|mfc|dec|vid/i.test(item.row); });
+      done({ apps: ids, counted: ids && ids.filter(isApp), order: order, playback: playback, header: after[0], interrupts: active });
+    }, 2000);
   });
 }
 
 function handle(req, res) {
   if (req.method === "GET" && req.url === "/health") return reply(res, 200, health());
   if (req.method === "GET" && req.url === "/debug") return debug(function (data) { reply(res, 200, data); });
-  if (req.method !== "POST" || (req.url !== "/notify" && req.url !== "/config")) return reply(res, 404, { error: "not found" });
+  if (req.method !== "POST" || ["/notify", "/config", "/youtube"].indexOf(req.url) < 0) return reply(res, 404, { error: "not found" });
   if (req.headers["x-ha-brew-token"] !== TOKEN) return reply(res, 403, { error: "wrong token" });
   var body = "";
   req.setEncoding("utf8");
@@ -655,6 +623,10 @@ function handle(req, res) {
     if (req.url === "/config") {
       saveConfig(data);
       return reply(res, 200, { error: null, saved: configFile !== null });
+    }
+    if (req.url === "/youtube") {
+      youtubeOpen = data.open === true;
+      return reply(res, 200, { error: null });
     }
     var error = notify(data);
     reply(res, error ? 500 : 200, { error: error });

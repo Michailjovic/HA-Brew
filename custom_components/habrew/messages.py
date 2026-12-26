@@ -26,6 +26,7 @@ from .const import CONF_SOURCE, DOMAIN, SOURCE_MESSAGES
 from .drivers.base import DeviceError
 from .drivers.tizen.messages import MESSAGES_PORT
 from .drivers.tizen.rest import TizenRest
+from .youtube import YoutubeWatch
 
 if TYPE_CHECKING:
     from .coordinator import HabrewCoordinator
@@ -60,6 +61,8 @@ class TvMessages:
         )
         self.power_on: dict[str, Any] | None = None  # what the app on the TV says about opening an app
         self._syncing = False
+        self.wants_youtube = False  # the app on the TV takes the answer (1.2.3 or newer)
+        self.youtube = YoutubeWatch(hass, coordinator)
 
     def _url(self, path: str) -> str:
         return f"http://{self.coordinator.config_entry.data[CONF_HOST]}:{MESSAGES_PORT}{path}"
@@ -160,6 +163,9 @@ class TvMessages:
             if raise_errors and self.coordinator.power_on_app:
                 raise self._error("messages_outdated")
             return {}
+        self.wants_youtube = "youtube_open" in info
+        if self.wants_youtube and info["youtube_open"] != self.youtube.told:
+            self.youtube.told = None  # the TV restarted the app, tell it again
         wanted = self._wanted()
         if "return_to_app" not in info:  # version 1.1.0
             if raise_errors and self.coordinator.return_to_app:
@@ -179,6 +185,14 @@ class TvMessages:
             info = (await self.async_health() or {}).get("power_on") or info
         # what changes all the time would only write new states
         return {key: info.get(key) for key in ("app", "return_to_app", "saved", "tracking", "result")}
+
+    async def async_tell_youtube(self, is_open: bool) -> bool:
+        """Whether the app on the TV took it."""
+        try:
+            status, _ = await self._post("/youtube", {"open": is_open})
+        except (aiohttp.ClientError, TimeoutError):
+            return False
+        return status == 200
 
     async def async_ensure_running(self, version: str) -> None:
         """After an install: the TV does not start the service by itself, opening the app does."""

@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.0b7] - 2026-12-26
+
+Samsung: after updating HA-Brew, update the app *HA-Brew Messages* on the TV as well (1.2.3).
+
+### Fixed
+- *Return to it when another app closes* after leaving YouTube, third try. The TV refuses to tell its own apps whether YouTube is open (error 401), but it tells other devices. Home Assistant now asks every 2 seconds while the TV is on and passes the answer on. For other apps the TV still does it alone.
+
 ## [0.11.0b6] - 2026-12-26
 
 Samsung: after updating HA-Brew, update the app *HA-Brew Messages* on the TV as well (1.2.2).

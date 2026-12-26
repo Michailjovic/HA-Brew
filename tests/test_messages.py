@@ -11,9 +11,12 @@ import zipfile
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from aiohttp import web
+from aiohttp.test_utils import TestServer
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
+from custom_components.habrew.active_app import ActiveApps
 from custom_components.habrew.drivers.tizen import build_messages_app, messages_changelog, read_wgt_metadata
 from custom_components.habrew.drivers.tizen.messages import MESSAGES_DIR, MESSAGES_PORT, messages_version
 
@@ -306,6 +309,67 @@ async def test_choose_the_app_to_open(hass: HomeAssistant, setup, fake_tv, hass_
     assert result["error"]["code"] == "messages_outdated"
 
 
+async def test_youtube_is_asked_by_home_assistant(hass: HomeAssistant, setup, fake_tv, hass_ws_client) -> None:  # noqa: F811
+    """The TV does not tell its own apps whether YouTube is open."""
+    entry, _ = setup
+    client = await hass_ws_client(hass)
+    sid = (await _add(hass, client, entry))["result"]["subentry_id"]
+    coordinator, messages, watch = (c := entry.runtime_data), c.messages, c.messages.youtube
+    dial = {"state": "running", "asked": 0}
+
+    async def handle(request: web.Request) -> web.Response:
+        dial["asked"] += 1
+        if request.path != "/ws/apps/YouTube":  # an older TV
+            return web.Response(status=404)
+        return web.Response(text=f"<service><name>YouTube</name><state>{dial['state']}</state></service>")
+
+    app = web.Application()
+    app.router.add_get("/{path:.*}", handle)
+    async with TestServer(app, host="127.0.0.1") as server:
+        with patch("custom_components.habrew.youtube.DIAL_PORT", server.port):
+            coordinator.active_apps.data = ActiveApps(reachable=True)
+            await watch._async_tick()
+            assert dial["asked"] == 0  # not wanted
+
+            update = {"type": "habrew/app/update", "entry_id": entry.entry_id, "subentry_id": sid}
+            assert (await _ws(client, **update, power_on_app="app1", return_to_app=True))["success"]
+            await fake_tv.start(coordinator.messages_token)
+            for _ in range(200):
+                if await messages.async_health():
+                    break
+                await asyncio.sleep(0.1)
+            await messages.async_sync()
+            assert messages.wants_youtube
+
+            async def told() -> bool | None:
+                await watch._async_tick()
+                return (await messages.async_health())["power_on"]["youtube_open"]
+
+            assert await told() is True
+            dial["state"] = "stopped"
+            assert await told() is False
+            asked = dial["asked"]
+            with patch.object(messages, "_post") as post:  # nothing new, nothing sent
+                await watch._async_tick()
+            assert dial["asked"] == asked + 1 and not post.called
+
+            # the TV restarted the app: it is told again
+            await fake_tv.stop()
+            await fake_tv.start(coordinator.messages_token)
+            for _ in range(200):
+                if await messages.async_health():
+                    break
+                await asyncio.sleep(0.1)
+            await messages.async_sync()
+            assert await told() is False
+
+            coordinator.active_apps.data = ActiveApps()  # TV off
+            asked = dial["asked"]
+            await watch._async_tick()
+            assert dial["asked"] == asked
+    assert await watch.async_is_open() is None  # nothing answers
+
+
 async def test_opening_the_app_on_the_tv(tmp_path) -> None:
     """The service on a simulated TV: when it opens the app and, more importantly, when it does not."""
     if shutil.which("node") is None:
@@ -348,8 +412,8 @@ async def test_opening_the_app_on_the_tv(tmp_path) -> None:
         "back: something plays": [],
         "back: service restarted meanwhile": [haven],
         "back: YouTube": [haven],
-        "back: YouTube, no answer": [],
-        "back: YouTube to the home screen": [],
+        "back: YouTube, service restarted meanwhile": [haven],
+        "back: YouTube still open": [],
         "playing": [],
         "paused": [],
         "no video": [],
@@ -362,7 +426,6 @@ async def test_opening_the_app_on_the_tv(tmp_path) -> None:
     states = {name: results[name]["power_on"]["playback"]["state"] for name in ("playing", "paused", "no video")}
     assert states == {"playing": "playing", "paused": "paused", "no video": "none"}
     assert results["playing"]["power_on"]["playback"]["line"] == "sdp_ovde"
-    assert results["back: YouTube"]["power_on"]["youtube"]["host"] == "127.0.0.2"  # not on 127.0.0.1
     # the choice survives a restart of the TV
     assert any("settings read from" in e for e in results["started"]["power_on"]["events"])
     info = results["chosen while watching"]["power_on"]
