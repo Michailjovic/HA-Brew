@@ -8,7 +8,7 @@ const os = require("os");
 const path = require("path");
 
 const [file, dir] = process.argv.slice(2);
-const HAVEN = "haven.Haven";
+const HAVEN = "HavenHome1.Haven";
 const NUVIO = "NuvioTV001.NuvioTV";
 
 let clock = 0; // seconds
@@ -40,7 +40,7 @@ async function wait(seconds) {
   clock = end;
 }
 
-const tv = { boot: "b1", bootedAt: 0, slept: 0, frozen: 0, power: "on", running: new Set(), launches: [], refuse: 0, restOnly: false, playing: false, frames: 0, lookedAt: 0 };
+const tv = { boot: "b1", bootedAt: 0, slept: 0, frozen: 0, power: "on", running: new Set(), launches: [], refuse: 0, restOnly: false, playing: false, paused: false, frames: 0, shown: 0, lookedAt: 0, youtube: "stopped" };
 const awake = () => clock - tv.bootedAt + tv.extra; // CLOCK_MONOTONIC
 tv.extra = 0;
 os.uptime = () => awake() + tv.slept; // counts suspend as well
@@ -49,7 +49,7 @@ global.webapis = { postPlainNotification: () => {} };
 global.tizen = {
   application: {
     getAppInfo: (id) => ({ id, show: true }),
-    getAppsContext(done) { setImmediate(() => done([...tv.running, "org.tizen.homescreen", "x.YService", "HaBrewMsg1.Service"].map((appId) => ({ appId })))); },
+    getAppsContext(done) { setImmediate(() => done([...tv.running, "org.tizen.tv-viewer", "com.samsung.tv.cobalt-yt", "p2p-asm-UI", "tUb3Xq7Lm9.TubeService", "HaBrewMsg1.Service"].map((appId) => ({ appId })))); },
     launch(app, ok, failed) {
       if (tv.restOnly) throw Object.assign(new Error("not allowed"), { name: "SecurityError" });
       if (tv.refuse > 0) { tv.refuse -= 1; setImmediate(() => failed({ name: "NotFoundError", message: "not ready" })); return; }
@@ -58,6 +58,7 @@ global.tizen = {
   },
 };
 const rest = http.createServer((req, res) => {
+  if (req.url === "/ws/app/YouTube") return res.end(`<?xml version="1.0"?><service><name>YouTube</name><state>${tv.youtube}</state></service>`);
   const app = req.url.split("/applications/")[1];
   if (tv.power === null) return req.socket.destroy();
   if (req.method === "POST") {
@@ -77,6 +78,7 @@ function startService() {
   const swap = (from, to) => { if (!code.includes(from)) throw new Error(`not in service.js: ${from}`); code = code.replace(from, to); };
   swap("PORT = 8195", `PORT = ${ports.service}`);
   swap("rest: 8001", `rest: ${ports.rest}`);
+  swap("dial: 8080", `dial: ${ports.rest}`);
   code = code.replace(/states: \[[^\]]*\]/, `states: ${states}`).replace(/configs: \[[^\]]*\]/, `configs: ${configs}`);
   const copy = path.join(dir, `service${(number += 1)}.js`);
   fs.writeFileSync(copy, code);
@@ -102,16 +104,23 @@ fs.readFileSync = (name, ...rest) => {
   if (String(name).endsWith("/boot_id")) return `${tv.boot}\n`;
   if (name === "/proc/interrupts") {
     const at = awake();
-    if (tv.playing) tv.frames += (at - tv.lookedAt) * 50;
+    if (tv.playing) tv.frames += (at - tv.lookedAt) * 60;
+    if (tv.playing || tv.paused) tv.shown += (at - tv.lookedAt) * 50;
     tv.lookedAt = at;
-    return `      CPU0  CPU1\n 30: ${Math.round(tv.frames)} 7 GIC 30 Level 1000.sdp_dvde0\n 31: ${Math.round(at * 100)} 0 GIC 31 Level timer\nERR: 0\n`;
+    return [
+      "           CPU0       CPU1       CPU2       CPU3       max   avg",
+      ` 30: ${Math.round(tv.frames)} 7 0 1 GICv3 30 Level 10a0000.sdp_ovde0 [ 9000 4028ns]`,
+      ` 31: ${Math.round(tv.shown)} 0 0 0 GICv3 31 Level sdp_dp_sysi [ 9000 1872ns]`,
+      ` 32: ${Math.round(at * 100)} 0 0 0 GICv3 27 Level arch_timer [ 11556 2319ns]`,
+      "ERR: 0", "",
+    ].join("\n");
   }
   return realRead(name, ...rest);
 };
 
 const results = {};
 async function scenario(name, run, keep = false) {
-  tv.playing = false; tv.launches = []; if (!keep) tv.running.clear(); tv.refuse = 0; tv.restOnly = false; tv.power = "on";
+  tv.playing = tv.paused = false; tv.launches = []; if (!keep) tv.running.clear(); tv.refuse = 0; tv.restOnly = false; tv.power = "on";
   await run();
   results[name] = { launches: tv.launches, power_on: service ? (await call("GET", "/health")).power_on : null };
 }
@@ -144,13 +153,19 @@ async function scenario(name, run, keep = false) {
   const back = { power_on_app: HAVEN, other_apps: [NUVIO], return_to_app: true };
   const open = async (app) => { tv.running.add(app); await wait(8); };
   await scenario("back: chosen", async () => { tv.running.add(NUVIO); await call("POST", "/config", back); await wait(10); });
-  await scenario("back: app closed", async () => { await open("a.Stremio"); tv.playing = true; await wait(20); tv.running.delete("a.Stremio"); await wait(3); tv.playing = false; await wait(12); }, true);
+  await scenario("back: app closed", async () => { await open("aaaaaaaaaa.Stremio"); tv.playing = true; await wait(20); tv.running.delete("aaaaaaaaaa.Stremio"); await wait(3); tv.playing = false; await wait(12); }, true);
   await scenario("back: the app itself closed", async () => { tv.running.delete(HAVEN); await wait(15); }, true);
-  await scenario("back: another app instead", async () => { await open("a.Stremio"); tv.running.delete("a.Stremio"); await wait(1); await open("b.Tube"); await wait(10); }, true);
+  await scenario("back: another app instead", async () => { await open("aaaaaaaaaa.Stremio"); tv.running.delete("aaaaaaaaaa.Stremio"); await wait(1); await open("bbbbbbbbbb.Tv"); await wait(10); }, true);
   await scenario("back: background app stopped", async () => { tv.running.delete(NUVIO); await wait(15); }, true);
-  await scenario("back: something plays", async () => { await open("c.Old"); tv.playing = true; tv.running.delete("c.Old"); await wait(25); }, true);
-  await scenario("back: service restarted meanwhile", async () => { await open("d.App"); stopService(); await wait(10); startService(); await wait(5); tv.running.delete("d.App"); await wait(12); }, true);
-  await scenario("back: standby", async () => { await open("e.App"); tv.power = "standby"; await wait(10); tv.running.clear(); tv.power = "on"; await wait(20); }, true);
+  await scenario("back: something plays", async () => { await open("cccccccccc.Old"); tv.playing = true; tv.running.delete("cccccccccc.Old"); await wait(25); }, true);
+  await scenario("back: service restarted meanwhile", async () => { await open("dddddddddd.App"); stopService(); await wait(10); startService(); await wait(5); tv.running.delete("dddddddddd.App"); await wait(12); }, true);
+  await scenario("back: YouTube", async () => { tv.youtube = "running"; await wait(10); tv.youtube = "stopped"; await wait(10); }, true);
+  await scenario("back: YouTube to the home screen", async () => { tv.youtube = "running"; await wait(10); tv.youtube = "hidden"; await wait(20); }, true);
+  await scenario("playing", async () => { tv.playing = true; await wait(6); }, true);
+  await scenario("paused", async () => { tv.paused = true; await wait(6); }, true);
+  await scenario("no video", async () => { await wait(6); }, true);
+  tv.youtube = "stopped";
+  await scenario("back: standby", async () => { await open("eeeeeeeeee.App"); tv.power = "standby"; await wait(10); tv.running.clear(); tv.power = "on"; await wait(20); }, true);
   await scenario("back: started", async () => { stopService(); reboot(60, "b6"); startService(); await wait(20); });
   await scenario("nothing chosen", async () => { await call("POST", "/config", { power_on_app: null, other_apps: [] }); tv.power = "standby"; await wait(25); tv.power = "on"; await wait(25); });
   console.log(JSON.stringify(results));

@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.0b5] - 2026-12-26
+
+Samsung: after updating HA-Brew, update the app *HA-Brew Messages* on the TV as well (1.2.1).
+
+### Fixed
+- *Return to it when another app closes* did nothing after leaving YouTube (seen on an M70, Tizen 9). Samsung's YouTube player stays in the TV's list of running apps after it is closed; HA-Brew Messages now asks the TV's own YouTube service (DIAL). Leaving Nuvio and Stremio already worked.
+- Parts of the TV's system could be taken for an app.
+- The activity of the video decoder was read wrongly, so *nothing opens while something plays* did not work either. `http://<TV address>:8195/health` now says playing, paused or none for TVs where the decoder is known. The names and rates of the decoders come from [Samstream](https://github.com/Mrslimon/samstream) (Apache-2.0), found by Blacksuite.
+
 ## [0.11.0b4] - 2026-12-26
 
 Samsung: after updating HA-Brew, update the app *HA-Brew Messages* on the TV as well (1.2.0).

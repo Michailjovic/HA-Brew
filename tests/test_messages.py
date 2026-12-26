@@ -317,7 +317,7 @@ async def test_opening_the_app_on_the_tv(tmp_path) -> None:
     )
     out, _ = await asyncio.wait_for(process.communicate(), 60)
     results = json.loads(out)
-    haven = "haven.Haven"
+    haven = "HavenHome1.Haven"
     assert {name: r["launches"] for name, r in results.items()} == {
         "chosen while watching": [],
         "restarted while watching": [],
@@ -342,12 +342,20 @@ async def test_opening_the_app_on_the_tv(tmp_path) -> None:
         "back: background app stopped": [],
         "back: something plays": [],
         "back: service restarted meanwhile": [haven],
+        "back: YouTube": [haven],
+        "back: YouTube to the home screen": [],
+        "playing": [],
+        "paused": [],
+        "no video": [],
         "back: standby": [haven],
         "back: started": [haven],
         "nothing chosen": [],
     }
-    assert results["back: another app instead"]["power_on"]["on_screen"] == "b.Tube"
+    assert results["back: another app instead"]["power_on"]["on_screen"] == "bbbbbbbbbb.Tv"
     assert results["back: app closed"]["power_on"]["result"]["reason"] == "closed"
+    states = {name: results[name]["power_on"]["playback"]["state"] for name in ("playing", "paused", "no video")}
+    assert states == {"playing": "playing", "paused": "paused", "no video": "none"}
+    assert results["playing"]["power_on"]["playback"]["line"] == "sdp_ovde"
     # the choice survives a restart of the TV
     assert any("settings read from" in e for e in results["started"]["power_on"]["events"])
     info = results["chosen while watching"]["power_on"]

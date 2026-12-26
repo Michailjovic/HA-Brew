@@ -329,6 +329,8 @@ The signing logic follows Samsung's webIDE-common-tizentv (Apache-2.0), as used 
 [NuvioTVSmart-Installer](https://github.com/NuvioMedia/NuvioTVSmart-Installer).
 Certificate creation builds on [tizen-cert-cli](https://github.com/gifflet/tizen-cert-cli) (MIT).
 The app catalog format comes from [Apps2Samsung](https://github.com/Apps2Samsung/tizen-community-packages).
+Reading playing or paused from the video decoder of a Samsung TV was found by Blacksuite for
+[Samstream](https://github.com/Mrslimon/samstream) (Apache-2.0).
 LG support builds on the [webOS Homebrew Project](https://www.webosbrew.org) and
 [Webos-renew-dev](https://github.com/SR-Lut3t1um/Webos-renew-dev).
 

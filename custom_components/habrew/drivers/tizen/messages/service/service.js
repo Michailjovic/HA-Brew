@@ -68,11 +68,11 @@ function text(err) {
 
 var CFG = {
   rest: 8001, // the TV's own API
+  dial: 8080, // the TV's DIAL server, which knows whether YouTube is open
   poll: 2000,
   backPoll: 1500, // while watching for closed apps
   settle: 3, // seconds after an app closed in which another one may still open
   fade: 6, // seconds the video of a closed app may take to stop
-  decoding: 10, // interrupts of the video decoder per second that count as "something is playing"
   interrupts: "/proc/interrupts",
   idlePoll: 10000, // no app chosen
   slept: 10, // seconds of suspend that count as "the TV was off"
@@ -239,15 +239,31 @@ function frontApp() {
   return front; // null = not known
 }
 
+// Apps from the store and homebrew: <10 characters>.<name>. The rest belongs to the system, except a few.
 function isApp(id) {
   if (/^HaBrewMsg1\./.test(id) || /service$/i.test(id)) return false;
-  if (/^(org\.tizen|com\.samsung)\./.test(id) && !/cobalt/i.test(id)) return false;
+  if (/^org\.tizen\.(netflix|primevideo)/.test(id)) return true;
+  if (!/^[A-Za-z0-9]{10}\.[A-Za-z0-9_-]+$/.test(id)) return false;
   try {
     var info = tizen.application.getAppInfo(id);
-    return !info || info.show !== false || /cobalt/i.test(id);
+    return !info || info.show !== false;
   } catch (err) {
     return true;
   }
+}
+
+// Samsung's YouTube player stays in the list of running apps for good, also when "YouTube for Tizen" used it.
+// DIAL tells: running, hidden or stopped.
+var YOUTUBE = "YouTube";
+var youtubeOpen = false; // the last answer
+
+function askYoutube(done) {
+  request("GET", "/ws/app/YouTube", function (status, data, body) {
+    var state = status === 200 && /<state>\s*(\w+)/.exec(body);
+    if (state) youtubeOpen = state[1].toLowerCase() !== "stopped";
+    else if (status === 404) youtubeOpen = false;
+    done(youtubeOpen);
+  }, CFG.dial);
 }
 
 function runningApps(done) { // done(ids | null)
@@ -268,79 +284,107 @@ function runningApps(done) { // done(ids | null)
   }
 }
 
-// {name: count} of the interrupts, summed over the processor cores
-function interrupts() {
+// Playing or paused, read from the video decoder: it raises an interrupt for its work, and every app may count
+// them in /proc/interrupts. Found by Blacksuite for Samstream (https://github.com/Mrslimon/samstream,
+// Apache-2.0); the names and rates come from there. The name differs between TVs.
+
+var LINES = ["sdp_dv", "sdp_ovde", "imvq-mfc-dec", "sdp_dvde"]; // in this order
+var playback = { line: null, state: null, rate: null, display: null }; // state: playing, paused, none, null = not known
+var decoder = null; // the last sample
+
+function interruptRows() {
   try {
-    var rows = fs.readFileSync(CFG.interrupts, "utf8").split("\n");
-    var cores = rows[0].trim().split(/\s+/).length;
-    var lines = {};
-    rows.slice(1).forEach(function (row) {
-      var words = row.trim().split(/\s+/);
-      if (words.length <= cores + 1) return;
-      var sum = 0;
-      for (var i = 1; i <= cores; i++) sum += parseInt(words[i], 10) || 0;
-      var name = words.slice(cores + 1).join(" ");
-      lines[name] = (lines[name] || 0) + sum;
-    });
-    return lines;
+    return fs.readFileSync(CFG.interrupts, "utf8").split("\n");
   } catch (err) {
-    return null;
+    return [];
   }
 }
 
-function isDecoder(name) {
-  return /(^|[^a-z])(sdp_(dv|ovde|dvde|mfc)|imvq-mfc-dec)([^a-z]|$)/i.test(name);
+function countRow(row, cores) {
+  var words = row.trim().split(/\s+/);
+  var sum = 0;
+  for (var i = 1; i <= cores; i++) sum += parseInt(words[i], 10) || 0;
+  return sum;
 }
 
-// true, false, or null when this TV does not let us see it
-function decoding() {
-  var now = { at: look().mono, lines: interrupts() };
+function countCores(rows) {
+  return ((rows[0] || "").match(/CPU\d+/g) || []).length;
+}
+
+function countLine(rows, name) { // -1 = this TV has no such line
+  var cores = countCores(rows);
+  var wanted = new RegExp("(^|[^A-Za-z])" + name + "(?![A-Za-z])");
+  var total = -1;
+  for (var i = 1; i < rows.length; i++) {
+    if (wanted.test(rows[i])) total = Math.max(total, 0) + countRow(rows[i], cores);
+  }
+  return total;
+}
+
+function classify(line, rate, display) {
+  if (line === "sdp_dv" || line === "sdp_dvde") return rate >= 38 ? "playing" : rate >= 14 ? "paused" : "none";
+  if (line === "imvq-mfc-dec") return rate >= 10 ? "playing" : "paused";
+  return rate >= 10 ? "playing" : display >= 20 ? "paused" : "none";
+}
+
+function readPlayback(mono) {
+  var rows = interruptRows();
+  var line = playback.line;
+  for (var i = 0; i < LINES.length && !line; i++) if (countLine(rows, LINES[i]) >= 0) line = LINES[i];
+  var now = {
+    at: mono,
+    count: line ? countLine(rows, line) + (line === "sdp_ovde" ? Math.max(countLine(rows, "sdp_mfc"), 0) : 0) : 0,
+    display: countLine(rows, "sdp_dp_sysi")
+  };
   var before = decoder;
   decoder = now;
-  if (!now.lines || !before || !before.lines || now.at - before.at < 0.5) return null;
-  var known = null;
-  for (var name in now.lines) {
-    if (!isDecoder(name)) continue;
-    var rate = (now.lines[name] - (before.lines[name] || 0)) / (now.at - before.at);
-    known = known || rate >= CFG.decoding;
+  playback.line = line;
+  if (!line || !before || now.at - before.at < 0.5 || now.at - before.at > 30 || now.count < before.count) {
+    playback.state = playback.rate = playback.display = null;
+    return;
   }
-  return known;
+  playback.rate = Math.round((now.count - before.count) / (now.at - before.at));
+  playback.display = Math.round((now.display - before.display) / (now.at - before.at));
+  playback.state = classify(line, playback.rate, playback.display);
 }
 
 function watchApps(now, done) { // done(true) = another app closed, show the chosen one
-  var plays = decoding();
+  var plays = playback.state === "playing";
   runningApps(function (ids) {
     if (!ids) return done(false);
-    var apps = ids.filter(isApp);
-    var front = frontApp();
-    var first = !Object.keys(order).length;
-    var gone = Object.keys(order).filter(function (app) { return apps.indexOf(app) < 0; });
-    gone.forEach(function (app) {
-      log("closed: " + app + (app === front ? " (was on screen)" : "") + (plays ? ", something plays" : ""));
-      delete order[app];
-    });
-    if (front !== null && gone.indexOf(front) >= 0) {
-      for (var other in order) order[other] = 1;
-      closed = front === config.app ? null : { app: front, at: now.mono };
-    }
-    apps.forEach(function (app) {
-      if (order[app]) return;
-      order[app] = first ? 1 : (numbers = Math.max(numbers, 1) + 1);
-      if (first) return;
-      log("started: " + app);
-      closed = null;
-    });
-    if (opened && order[opened]) order[opened] = (numbers = Math.max(numbers, 1) + 1);
-    opened = null;
-    if (!closed || now.mono - closed.at < CFG.settle) return done(false);
-    if (plays && now.mono - closed.at < CFG.settle + CFG.fade) return done(false);
-    if (plays) log("not opening an app: something plays");
-    closed = null;
-    done(!plays);
+    askYoutube(function (open) { compareApps(now, plays, ids.filter(isApp).concat(open ? YOUTUBE : []), done); });
   });
 }
 
-function request(method, path, done) {
+function compareApps(now, plays, apps, done) {
+  var front = frontApp();
+  var first = !Object.keys(order).length;
+  var gone = Object.keys(order).filter(function (app) { return apps.indexOf(app) < 0; });
+  gone.forEach(function (app) {
+    log("closed: " + app + (app === front ? " (was on screen)" : "") + (plays ? ", something plays" : ""));
+    delete order[app];
+  });
+  if (front !== null && gone.indexOf(front) >= 0) {
+    for (var other in order) order[other] = 1;
+    closed = front === config.app ? null : { app: front, at: now.mono };
+  }
+  apps.forEach(function (app) {
+    if (order[app]) return;
+    order[app] = first ? 1 : (numbers = Math.max(numbers, 1) + 1);
+    if (first) return;
+    log("started: " + app);
+    closed = null;
+  });
+  if (opened && order[opened]) order[opened] = (numbers = Math.max(numbers, 1) + 1);
+  opened = null;
+  if (!closed || now.mono - closed.at < CFG.settle) return done(false);
+  if (plays && now.mono - closed.at < CFG.settle + CFG.fade) return done(false);
+  if (plays) log("not opening an app: something plays");
+  closed = null;
+  done(!plays);
+}
+
+function request(method, path, done, port) { // done(status, JSON or null, text)
   var finished = false;
   function finish(status, body) {
     if (finished) return;
@@ -348,10 +392,10 @@ function request(method, path, done) {
     clearTimeout(limit);
     var data = null;
     try { data = JSON.parse(body); } catch (err) { /* not JSON */ }
-    done(status, data);
+    done(status, data, body);
   }
   var req = http.request(
-    { host: "127.0.0.1", port: CFG.rest, path: path, method: method, agent: false, headers: method === "POST" ? { "Content-Length": 0 } : {} },
+    { host: "127.0.0.1", port: port || CFG.rest, path: path, method: method, agent: false, headers: method === "POST" ? { "Content-Length": 0 } : {} },
     function (res) {
       var body = "";
       res.setEncoding("utf8");
@@ -397,6 +441,7 @@ function tick(first) {
   var now = look();
   judge(now, first);
   previous = now;
+  readPlayback(now.mono);
   askPower(function (state) {
     if (stopped || opening) return;
     if (state !== power) log("TV: " + (state || "no answer"));
@@ -535,6 +580,7 @@ function health() {
       other_apps: config.others,
       return_to_app: config.back,
       on_screen: config.back ? frontApp() : null, // the best guess
+      playback: playback,
       file: configFile,
       saved: configFile !== null,
       tracking: stateFile !== null,
@@ -547,24 +593,23 @@ function health() {
 }
 
 function debug(done) {
-  var before = interrupts();
+  var before = interruptRows();
+  var started = look().mono;
   runningApps(function (ids) {
-    setTimeout(function () {
-      var after = interrupts();
-      var rates = {};
-      for (var name in after || {}) {
-        var rate = Math.round((after[name] - ((before || {})[name] || 0)) / 2);
-        if (rate > 0 || isDecoder(name)) rates[name] = rate;
-      }
-      done({
-        apps: ids,
-        counted: ids && ids.filter(isApp),
-        order: order,
-        interrupts: after ? rates : null,
-        webapis: typeof webapis === "undefined" ? null : Object.keys(webapis),
-        tizen: typeof tizen === "undefined" ? null : Object.keys(tizen)
-      });
-    }, 2000);
+    askYoutube(function (open) {
+      setTimeout(function () {
+        var after = interruptRows();
+        var cores = countCores(after);
+        var old = {};
+        before.forEach(function (row) { old[row.trim().split(/\s+/)[0]] = countRow(row, cores); });
+        var seconds = look().mono - started;
+        var active = after.slice(1).map(function (row) {
+          var id = row.trim().split(/\s+/)[0];
+          return { row: row.trim(), rate: Math.round((countRow(row, cores) - (old[id] || 0)) / seconds) };
+        }).filter(function (item) { return item.rate > 0 || /sdp|mfc|dec|vid/i.test(item.row); });
+        done({ apps: ids, counted: ids && ids.filter(isApp), order: order, youtube: open, playback: playback, header: after[0], interrupts: active });
+      }, 2000);
+    });
   });
 }
 
