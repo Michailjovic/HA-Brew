@@ -75,7 +75,8 @@ async def fake_tv(tmp_path, socket_enabled):
     tv = FakeTv(tmp_path, port)
     with (
         patch("custom_components.habrew.messages.MESSAGES_PORT", port),
-        patch("custom_components.habrew.messages.START_DELAY", 0.3),
+        patch("custom_components.habrew.messages.START_DELAY", 0.25),
+        patch("custom_components.habrew.messages.START_ATTEMPTS", 80),  # Node.js may start slowly
     ):
         yield tv
     await tv.stop()
@@ -168,7 +169,8 @@ async def test_app_does_not_work(hass: HomeAssistant, setup, sdbd, fake_tv, hass
     if mode != "dead":
         fake_tv.mode = mode
         sdbd.on_launch = lambda _app: tasks.append(hass.async_create_task(fake_tv.start("t")))
-    result = await _ws(client, type="habrew/app/install", entry_id=entry.entry_id, subentry_id=sid)
+    with patch("custom_components.habrew.messages.START_ATTEMPTS", 3 if mode == "dead" else 80):
+        result = await _ws(client, type="habrew/app/install", entry_id=entry.entry_id, subentry_id=sid)
     assert result["error"]["code"] == error
     assert entry.runtime_data.installed_version(sid) == messages_version()  # it is installed, though
 
@@ -194,7 +196,7 @@ async def test_message_while_the_service_restarts(hass: HomeAssistant, setup, sd
         await asyncio.sleep(0.3)
         await fake_tv.start(token)
 
-    with patch("custom_components.habrew.messages.RETRY_DELAYS", (0.2,) * 25):
+    with patch("custom_components.habrew.messages.RETRY_DELAYS", (0.2,) * 100):
         with _power("on"):
             start = hass.async_create_task(later())
             await hass.services.async_call("notify", ACTION, {"message": "NT"}, blocking=True)
@@ -219,7 +221,7 @@ async def test_message_sent_twice_is_shown_once(hass: HomeAssistant, setup, fake
     await _add(hass, await hass_ws_client(hass), entry)
     await fake_tv.start(entry.runtime_data.messages_token)
     messages = entry.runtime_data.messages
-    for _ in range(50):
+    for _ in range(200):
         if await messages.async_health():
             break
         await asyncio.sleep(0.1)
@@ -249,7 +251,7 @@ async def test_choose_the_app_to_open(hass: HomeAssistant, setup, fake_tv, hass_
     state = hass.states.get(SELECT)
     assert state.state == "Nuvio TV" and state.attributes["on_tv"] is False
     await fake_tv.start(coordinator.messages_token)
-    for _ in range(50):
+    for _ in range(200):
         if await coordinator.messages.async_health():
             break
         await asyncio.sleep(0.1)

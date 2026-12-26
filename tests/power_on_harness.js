@@ -1,5 +1,6 @@
 // Runs service.js of HA-Brew Messages against a simulated TV: its clocks, its REST API and its restarts of the
-// service. Time runs 50 times faster. Prints one JSON object {scenario: {...}}.
+// service. Time is simulated: it moves on only when all requests are answered, so a slow computer does not
+// change the result. Prints one JSON object {scenario: {...}}.
 //   node power_on_harness.js <service.js> <empty directory>
 const fs = require("fs");
 const http = require("http");
@@ -7,30 +8,52 @@ const os = require("os");
 const path = require("path");
 
 const [file, dir] = process.argv.slice(2);
-const SPEED = 50;
 const HAVEN = "haven.Haven";
 const NUVIO = "NuvioTV001.NuvioTV";
-const realSetTimeout = global.setTimeout;
-const wait = (seconds) => new Promise((done) => realSetTimeout(done, (seconds * 1000) / SPEED));
-const realHrtime = process.hrtime.bind(process);
-const origin = realHrtime();
-const real = () => { const [s, n] = realHrtime(origin); return s + n / 1e9; };
+
+let clock = 0; // seconds
+let timers = [];
+global.setTimeout = (fn, ms, ...args) => { const timer = { at: clock + (ms || 0) / 1000, run: () => fn(...args) }; timers.push(timer); return timer; };
+global.clearTimeout = (timer) => { timers = timers.filter((t) => t !== timer); };
+let requests = 0;
+const realRequest = http.request;
+http.request = (...args) => {
+  const req = realRequest(...args);
+  requests += 1;
+  req.once("close", () => { requests -= 1; });
+  return req;
+};
+const turn = () => new Promise((done) => setImmediate(done));
+async function settle() {
+  for (let quiet = 0; quiet < 5; quiet = requests ? 0 : quiet + 1) await turn();
+}
+async function wait(seconds) {
+  const end = clock + seconds;
+  for (;;) {
+    await settle();
+    const next = timers.filter((t) => t.at <= end).sort((a, b) => a.at - b.at)[0];
+    if (!next) break;
+    timers = timers.filter((t) => t !== next);
+    clock = Math.max(clock, next.at);
+    next.run();
+  }
+  clock = end;
+}
 
 const tv = { boot: "b1", bootedAt: 0, slept: 0, frozen: 0, power: "on", running: new Set(), launches: [], refuse: 0, restOnly: false, playing: false, frames: 0, lookedAt: 0 };
-const awake = () => (real() - tv.bootedAt) * SPEED + tv.extra; // CLOCK_MONOTONIC
+const awake = () => clock - tv.bootedAt + tv.extra; // CLOCK_MONOTONIC
 tv.extra = 0;
 os.uptime = () => awake() + tv.slept; // counts suspend as well
 process.hrtime = () => { const t = awake(); return [Math.floor(t), Math.round((t % 1) * 1e9)]; };
-global.setTimeout = (fn, ms, ...args) => realSetTimeout(fn, ms / SPEED, ...args);
 global.webapis = { postPlainNotification: () => {} };
 global.tizen = {
   application: {
     getAppInfo: (id) => ({ id, show: true }),
-    getAppsContext(done) { realSetTimeout(() => done([...tv.running, "org.tizen.homescreen", "x.YService", "HaBrewMsg1.Service"].map((appId) => ({ appId }))), 1); },
+    getAppsContext(done) { setImmediate(() => done([...tv.running, "org.tizen.homescreen", "x.YService", "HaBrewMsg1.Service"].map((appId) => ({ appId })))); },
     launch(app, ok, failed) {
       if (tv.restOnly) throw Object.assign(new Error("not allowed"), { name: "SecurityError" });
-      if (tv.refuse > 0) { tv.refuse -= 1; realSetTimeout(() => failed({ name: "NotFoundError", message: "not ready" }), 1); return; }
-      tv.launches.push(app); tv.running.add(app); realSetTimeout(ok, 1);
+      if (tv.refuse > 0) { tv.refuse -= 1; setImmediate(() => failed({ name: "NotFoundError", message: "not ready" })); return; }
+      tv.launches.push(app); tv.running.add(app); setImmediate(ok);
     },
   },
 };
@@ -71,7 +94,7 @@ function call(method, url, body) {
 }
 const suspend = (seconds) => { tv.slept += seconds; };
 function reboot(uptime, id) {
-  tv.boot = id; tv.bootedAt = real(); tv.extra = uptime; tv.slept = 0; tv.running.clear();
+  tv.boot = id; tv.bootedAt = clock; tv.extra = uptime; tv.slept = 0; tv.running.clear();
   fs.rmSync(path.join(dir, "tmp"), { recursive: true, force: true }); fs.mkdirSync(path.join(dir, "tmp"));
 }
 const realRead = fs.readFileSync;
