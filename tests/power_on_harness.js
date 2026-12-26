@@ -16,7 +16,7 @@ const realHrtime = process.hrtime.bind(process);
 const origin = realHrtime();
 const real = () => { const [s, n] = realHrtime(origin); return s + n / 1e9; };
 
-const tv = { boot: "b1", bootedAt: 0, slept: 0, frozen: 0, power: "on", running: new Set(), launches: [], refuse: 0, restOnly: false };
+const tv = { boot: "b1", bootedAt: 0, slept: 0, frozen: 0, power: "on", running: new Set(), launches: [], refuse: 0, restOnly: false, playing: false, frames: 0, lookedAt: 0 };
 const awake = () => (real() - tv.bootedAt) * SPEED + tv.extra; // CLOCK_MONOTONIC
 tv.extra = 0;
 os.uptime = () => awake() + tv.slept; // counts suspend as well
@@ -25,6 +25,8 @@ global.setTimeout = (fn, ms, ...args) => realSetTimeout(fn, ms / SPEED, ...args)
 global.webapis = { postPlainNotification: () => {} };
 global.tizen = {
   application: {
+    getAppInfo: (id) => ({ id, show: true }),
+    getAppsContext(done) { realSetTimeout(() => done([...tv.running, "org.tizen.homescreen", "x.YService", "HaBrewMsg1.Service"].map((appId) => ({ appId }))), 1); },
     launch(app, ok, failed) {
       if (tv.restOnly) throw Object.assign(new Error("not allowed"), { name: "SecurityError" });
       if (tv.refuse > 0) { tv.refuse -= 1; realSetTimeout(() => failed({ name: "NotFoundError", message: "not ready" }), 1); return; }
@@ -47,7 +49,7 @@ let number = 0;
 let ports;
 function startService() {
   const states = JSON.stringify([path.join(dir, "tmp", "look.json"), path.join(dir, "flash", "look.json")]);
-  const configs = JSON.stringify([path.join(dir, "missing", "c.json"), path.join(dir, "flash", "c.json")]);
+  const configs = JSON.stringify([path.join(dir, "missing", "c.json"), path.join(dir, "flash", "c.json"), path.join(dir, "link", "c.json")]);
   let code = fs.readFileSync(file, "utf8");
   const swap = (from, to) => { if (!code.includes(from)) throw new Error(`not in service.js: ${from}`); code = code.replace(from, to); };
   swap("PORT = 8195", `PORT = ${ports.service}`);
@@ -73,17 +75,27 @@ function reboot(uptime, id) {
   fs.rmSync(path.join(dir, "tmp"), { recursive: true, force: true }); fs.mkdirSync(path.join(dir, "tmp"));
 }
 const realRead = fs.readFileSync;
-fs.readFileSync = (name, ...rest) => (String(name).endsWith("/boot_id") ? `${tv.boot}\n` : realRead(name, ...rest));
+fs.readFileSync = (name, ...rest) => {
+  if (String(name).endsWith("/boot_id")) return `${tv.boot}\n`;
+  if (name === "/proc/interrupts") {
+    const at = awake();
+    if (tv.playing) tv.frames += (at - tv.lookedAt) * 50;
+    tv.lookedAt = at;
+    return `      CPU0  CPU1\n 30: ${Math.round(tv.frames)} 7 GIC 30 Level 1000.sdp_dvde0\n 31: ${Math.round(at * 100)} 0 GIC 31 Level timer\nERR: 0\n`;
+  }
+  return realRead(name, ...rest);
+};
 
 const results = {};
-async function scenario(name, run) {
-  tv.launches = []; tv.running.clear(); tv.refuse = 0; tv.restOnly = false; tv.power = "on";
+async function scenario(name, run, keep = false) {
+  tv.playing = false; tv.launches = []; if (!keep) tv.running.clear(); tv.refuse = 0; tv.restOnly = false; tv.power = "on";
   await run();
   results[name] = { launches: tv.launches, power_on: service ? (await call("GET", "/health")).power_on : null };
 }
 
 (async () => {
   fs.mkdirSync(path.join(dir, "tmp")); fs.mkdirSync(path.join(dir, "flash"));
+  fs.symlinkSync(path.join(dir, "flash"), path.join(dir, "link")); // on the TV, too, two paths lead to one folder
   await new Promise((done) => rest.listen(0, "127.0.0.1", done));
   const probe = http.createServer(); await new Promise((done) => probe.listen(0, "127.0.0.1", done));
   ports = { rest: rest.address().port, service: probe.address().port }; await new Promise((done) => probe.close(done));
@@ -106,6 +118,17 @@ async function scenario(name, run) {
   await scenario("only the API may open apps", async () => { tv.restOnly = true; tv.power = "standby"; await wait(10); tv.power = "on"; await wait(20); });
   await scenario("never opens", async () => { tv.refuse = 99; tv.power = "standby"; await wait(10); tv.power = "on"; await wait(70); });
   await scenario("turned off again", async () => { tv.refuse = 99; tv.power = "standby"; await wait(10); tv.power = "on"; await wait(8); tv.power = "standby"; await wait(12); });
+  const back = { power_on_app: HAVEN, other_apps: [NUVIO], return_to_app: true };
+  const open = async (app) => { tv.running.add(app); await wait(8); };
+  await scenario("back: chosen", async () => { tv.running.add(NUVIO); await call("POST", "/config", back); await wait(10); });
+  await scenario("back: app closed", async () => { await open("a.Stremio"); tv.playing = true; await wait(20); tv.running.delete("a.Stremio"); await wait(3); tv.playing = false; await wait(12); }, true);
+  await scenario("back: the app itself closed", async () => { tv.running.delete(HAVEN); await wait(15); }, true);
+  await scenario("back: another app instead", async () => { await open("a.Stremio"); tv.running.delete("a.Stremio"); await wait(1); await open("b.Tube"); await wait(10); }, true);
+  await scenario("back: background app stopped", async () => { tv.running.delete(NUVIO); await wait(15); }, true);
+  await scenario("back: something plays", async () => { await open("c.Old"); tv.playing = true; tv.running.delete("c.Old"); await wait(25); }, true);
+  await scenario("back: service restarted meanwhile", async () => { await open("d.App"); stopService(); await wait(10); startService(); await wait(5); tv.running.delete("d.App"); await wait(12); }, true);
+  await scenario("back: standby", async () => { await open("e.App"); tv.power = "standby"; await wait(10); tv.running.clear(); tv.power = "on"; await wait(20); }, true);
+  await scenario("back: started", async () => { stopService(); reboot(60, "b6"); startService(); await wait(20); });
   await scenario("nothing chosen", async () => { await call("POST", "/config", { power_on_app: null, other_apps: [] }); tv.power = "standby"; await wait(25); tv.power = "on"; await wait(25); });
   console.log(JSON.stringify(results));
   process.exit(0);

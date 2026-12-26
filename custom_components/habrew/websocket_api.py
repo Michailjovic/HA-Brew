@@ -42,7 +42,7 @@ from .const import (
     SUBENTRY_APP,
     SUBENTRY_CERTIFICATE,
 )
-from .coordinator import HabrewConfigEntry, HabrewCoordinator, get_catalog_client, get_github_client
+from .coordinator import KEEP, HabrewConfigEntry, HabrewCoordinator, get_catalog_client, get_github_client
 from .drivers.tizen import UserSettingsError, validate_settings
 from .github import GitHubError, NoMatchingAsset
 from .platforms import SPECS, spec_for
@@ -210,6 +210,8 @@ def _serialize_entry(hass: HomeAssistant, entry: HabrewConfigEntry, catalog: Cat
                 "power_on_app": coordinator.power_on_app
                 if coordinator and sub.data.get(CONF_SOURCE) == SOURCE_MESSAGES
                 else None,
+                "return_to_app": bool(coordinator and coordinator.return_to_app)
+                and sub.data.get(CONF_SOURCE) == SOURCE_MESSAGES,
                 "settings_spec": settings,
                 "settings_set": sorted(sub.data.get(CONF_SETTINGS) or {}),  # keys only, values may be secret
                 "settings_missing": bool(coordinator and coordinator.settings_missing(sid)),
@@ -446,6 +448,7 @@ async def _new_app(hass: HomeAssistant, entry: HabrewConfigEntry, msg: dict[str,
         vol.Optional("pin"): vol.Any(None, str),
         vol.Optional("playback"): bool,
         vol.Optional("power_on_app"): vol.Any(None, str),
+        vol.Optional("return_to_app"): bool,
     }
 )
 @websocket_api.async_response
@@ -482,14 +485,14 @@ async def ws_app_update(hass: HomeAssistant, connection: websocket_api.ActiveCon
                 if not playback_supported(coordinator, sub.subentry_id):
                     raise _InputError("playback_unsupported", "This app cannot report playback")
                 data[CONF_PLAYBACK] = True
-        if "power_on_app" in msg:
+        if {"power_on_app", "return_to_app"} & msg.keys():
             if data.get(CONF_SOURCE) != SOURCE_MESSAGES:
                 raise _InputError("not_supported", "Only HA-Brew Messages can open an app")
-            if msg["power_on_app"] is not None:
+            if msg.get("power_on_app") is not None:
                 chosen = _app(entry, msg["power_on_app"])
                 if chosen is sub:
                     raise _InputError("not_supported", "Choose another app")
-            await coordinator.async_set_power_on_app(msg["power_on_app"])
+            await coordinator.async_set_power_on_app(msg.get("power_on_app", KEEP), msg.get("return_to_app"))
         if "pin" in msg:
             pin = msg["pin"]
             if pin and pin.startswith(PIN_LOCAL):

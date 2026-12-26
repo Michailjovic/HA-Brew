@@ -81,6 +81,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: HabrewC
         if messages_subentry(coordinator) is not None:
             out["messages"] = {
                 "power_on_app": coordinator.power_on_app,
+                "return_to_app": coordinator.return_to_app,
                 "tv": await coordinator.messages.async_health(),
             }
         out["live"] = await _live(coordinator)

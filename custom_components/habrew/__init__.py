@@ -37,7 +37,14 @@ from .coordinator import HabrewConfigEntry, HabrewCoordinator, update_extra_repo
 from .drivers.tizen.messages import MESSAGES_ICON
 from .platforms import tv_device_fields
 
-PLATFORMS: list[Platform] = [Platform.UPDATE, Platform.SENSOR, Platform.BUTTON, Platform.NOTIFY, Platform.SELECT]
+PLATFORMS: list[Platform] = [
+    Platform.UPDATE,
+    Platform.SENSOR,
+    Platform.BUTTON,
+    Platform.NOTIFY,
+    Platform.SELECT,
+    Platform.SWITCH,
+]
 # unique_id suffixes of TV-level entities (everything else is an app subentry id)
 TV_ENTITY_SUFFIXES = {"devmode_remaining", "devmode_extend", "active_app"}
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -116,7 +123,7 @@ def _async_cleanup_registries(hass: HomeAssistant, entry: HabrewConfigEntry) -> 
             if sub.data.get(CONF_PLAYBACK):
                 known |= {f"{sid}_playback", f"{sid}_last_key"}
             if sub.data.get(CONF_SOURCE) == SOURCE_MESSAGES:
-                known |= {f"{sid}_messages", f"{sid}_power_on_app"}
+                known |= {f"{sid}_messages", f"{sid}_power_on_app", f"{sid}_return_to_app"}
     for ent in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
         if ent.unique_id.removeprefix(f"{entry.entry_id}_") not in known:
             ent_reg.async_remove(ent.entity_id)

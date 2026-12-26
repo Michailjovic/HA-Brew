@@ -1,14 +1,19 @@
 # Releases the version that is on the default branch.
 #
 # To release: raise the version in manifest.json and const.py, add its section to CHANGELOG.md, push.
-# Then Actions → "Release" → Run workflow. It checks the version, runs hassfest, the HACS check and the
-# tests, and only then creates the tag and the release (tools/release.py). The text comes from
-# CHANGELOG.md. Versions like 0.10.0b1 become a pre-release. If a step fails, nothing is published.
+# The push starts this workflow. If the version has no tag yet, it checks the version, runs hassfest, the
+# HACS check and the tests, and only then creates the tag and the release (tools/release.py). The text comes
+# from CHANGELOG.md. Versions like 0.10.0b1 become a pre-release. If a step fails, nothing is published; push
+# the fix with the same version and it tries again.
+# A push that does not change the version releases nothing.
 #
+# It can still be started by hand: Actions → "Release" → Run workflow.
 # No files are attached: HACS installs the source of the tag.
 name: Release
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -19,14 +24,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  version:
+    name: New version?
     runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
+    outputs:
+      new: ${{ steps.look.outputs.new }}
     steps:
       - name: Only from the default branch
         if: github.ref_name != github.event.repository.default_branch
         run: echo "::error::Run this on the default branch" && exit 1
+      - uses: actions/checkout@v5
+      - name: Compare with the released versions
+        id: look
+        run: |
+          version=$(python3 -c "import json; print(json.load(open('custom_components/habrew/manifest.json'))['version'])")
+          tags=$(git ls-remote --tags --refs origin "refs/tags/v$version")
+          if [ -n "$tags" ]; then
+            echo "::notice::v$version is already released, nothing to do"
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::v$version is new"
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  release:
+    needs: version
+    if: needs.version.outputs.new == 'true'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
       - uses: actions/checkout@v5
       - name: Is this version ready?
         run: python3 tools/release.py check

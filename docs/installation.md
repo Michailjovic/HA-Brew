@@ -208,7 +208,11 @@ or the entity `notify.<tv>_messages` with `notify.send_message`. The action fail
 3. Turn the TV off, wait at least 20 seconds and turn it on again.
 4. If you have an automation that starts the same app, turn it off once this works.
 
-The TV also restarts the app's service while somebody watches. So HA-Brew Messages opens the app only when it is sure that the TV has just been turned on; when in doubt it does nothing. The attributes of the entity tell what happened: `last_attempt`, `last_opened`, `last_reason` (`boot`, `sleep` or `standby`) and `last_detail`. `on_tv` says whether the TV already knows your choice. More is in the diagnostics file and on `http://<TV address>:8195/health`.
+**Return to it when another app closes** (same place, or `switch.<tv>_return_to_power_on_app`, HA-Brew Messages 1.2.0 or newer) opens the app a few seconds after another one closed, for example when you leave YouTube with the Back button. The Home button still shows the TV's home screen, because the app keeps running then. Nothing opens while something plays.
+
+After a complete restart of the TV (power cut, power button held) the TV starts background services only after about a minute, so the app opens later than from standby.
+
+The TV also restarts the app's service while somebody watches. So HA-Brew Messages opens the app only when it is sure that the TV has just been turned on; when in doubt it does nothing. The attributes of the entity tell what happened: `last_attempt`, `last_opened`, `last_reason` (`boot`, `sleep`, `standby` or `closed`) and `last_detail`. `on_tv` says whether the TV already knows your choice. More is in the diagnostics file and on `http://<TV address>:8195/health`.
 
 ### Dashboard card
 

@@ -267,7 +267,7 @@
       "message": "HA-Brew Messages runs on {tv}, but this TV does not let it show messages."
     },
     "messages_outdated": {
-      "message": "{tv} has an older version of HA-Brew Messages that cannot open apps. Update it in HA-Brew; your choice is saved."
+      "message": "{tv} has an older version of HA-Brew Messages that cannot do this yet. Update it in HA-Brew; your choice is saved."
     }
   },
   "options": {
@@ -391,6 +391,11 @@
         "state": {
           "none": "None"
         }
+      }
+    },
+    "switch": {
+      "return_to_app": {
+        "name": "Return to power-on app"
       }
     }
   }

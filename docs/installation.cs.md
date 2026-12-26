@@ -208,7 +208,11 @@ nebo entitu `notify.<televize>_messages` s akcí `notify.send_message`. Když je
 3. Televizi vypněte, počkejte aspoň 20 sekund a zapněte ji.
 4. Pokud stejnou aplikaci spouští automatizace, vypněte ji, až tohle bude fungovat.
 
-Televize restartuje službu na pozadí i během sledování. HA-Brew Messages proto aplikaci otevře, jen když má jistotu, že se televize právě zapnula; při pochybnostech neudělá nic. Co se stalo, ukazují atributy entity: `last_attempt`, `last_opened`, `last_reason` (`boot`, `sleep` nebo `standby`) a `last_detail`. Atribut `on_tv` říká, jestli televize vaši volbu už zná. Podrobnosti jsou v diagnostice a na adrese `http://<adresa televize>:8195/health`.
+**Vracet se do ní po zavření jiné aplikace** (na stejném místě, nebo `switch.<televize>_return_to_power_on_app`, HA-Brew Messages 1.2.0 nebo novější) otevře aplikaci pár sekund po zavření jiné, třeba když opustíte YouTube tlačítkem Zpět. Tlačítko Domů dál ukáže domovskou obrazovku televize, protože aplikace pak běží na pozadí. Dokud něco hraje, neotevře se nic.
+
+Po úplném restartu televize (výpadek proudu, podržené tlačítko napájení) spouští televize služby na pozadí až asi po minutě, proto se aplikace otevře později než z pohotovostního režimu.
+
+Televize restartuje službu na pozadí i během sledování. HA-Brew Messages proto aplikaci otevře, jen když má jistotu, že se televize právě zapnula; při pochybnostech neudělá nic. Co se stalo, ukazují atributy entity: `last_attempt`, `last_opened`, `last_reason` (`boot`, `sleep`, `standby` nebo `closed`) a `last_detail`. Atribut `on_tv` říká, jestli televize vaši volbu už zná. Podrobnosti jsou v diagnostice a na adrese `http://<adresa televize>:8195/health`.
 
 ### Karta na dashboard
 

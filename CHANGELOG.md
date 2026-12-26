@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.0b4] - 2026-12-26
+
+Samsung: after updating HA-Brew, update the app *HA-Brew Messages* on the TV as well (1.2.0).
+
+### Added
+- **Return to the app chosen for power-on when another app closes** (Samsung, off by default): checkbox under *Open when the TV turns on* or the new entity `switch.<tv>_return_to_power_on_app`. After leaving YouTube or Stremio with the Back button the TV shows, for example, your launcher instead of Samsung's home screen. The Home button still leads to the home screen. The TV does not say which app is on screen, only which ones run; HA-Brew Messages takes the one that started last. Not tried on a real TV yet.
+- Beta only: `http://<TV address>:8195/debug` shows the running apps and the activity of the video decoder. It will be used to find out whether playing and paused can be recognized in every app.
+
+### Fixed
+- The app chosen for power-on was forgotten when the TV restarted completely (power cut, power button held for a few seconds), so nothing opened until Home Assistant sent the choice again. In short standby it worked.
+
 ## [0.11.0b3] - 2026-12-26
 
 Samsung: after updating HA-Brew, update the app *HA-Brew Messages* on the TV as well (1.1.0).

@@ -267,7 +267,7 @@
       "message": "HA-Brew Messages na {tv} běží, ale tahle televize jí nedovolí zprávy zobrazovat."
     },
     "messages_outdated": {
-      "message": "{tv} má starší verzi HA-Brew Messages, která neumí otevírat aplikace. Aktualizujte ji v HA-Brew, volba zůstane uložená."
+      "message": "{tv} má starší verzi HA-Brew Messages, která to ještě neumí. Aktualizujte ji v HA-Brew, volba zůstane uložená."
     }
   },
   "options": {
@@ -391,6 +391,11 @@
         "state": {
           "none": "Žádná"
         }
+      }
+    },
+    "switch": {
+      "return_to_app": {
+        "name": "Návrat do aplikace po zapnutí TV"
       }
     }
   }

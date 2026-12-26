@@ -1,12 +1,13 @@
 /*
  * HA-Brew Messages, the part that runs in the background (Node.js on the TV). It
  *   - shows messages from Home Assistant in the TV's own notification banner, over whatever is on screen,
- *   - opens an app when the TV turns on, if one is chosen in HA-Brew.
+ *   - opens an app when the TV turns on, if one is chosen in HA-Brew, and if wanted also when another app closes.
  * It only listens and asks the TV itself (127.0.0.1); it never contacts anybody else.
  *
  *   GET  /health                                           is it running (no message texts)
  *   POST /notify  {id, title, message, duration}           needs the header X-HA-Brew-Token
- *   POST /config  {power_on_app, other_apps}               needs the header X-HA-Brew-Token
+ *   POST /config  {power_on_app, other_apps, return_to_app}  needs the header X-HA-Brew-Token
+ *   GET  /debug                                            beta only: running apps, activity of the video decoder
  *
  * ES5, no dependencies. The token is written into the package when HA-Brew installs it.
  */
@@ -68,6 +69,11 @@ function text(err) {
 var CFG = {
   rest: 8001, // the TV's own API
   poll: 2000,
+  backPoll: 1500, // while watching for closed apps
+  settle: 3, // seconds after an app closed in which another one may still open
+  fade: 6, // seconds the video of a closed app may take to stop
+  decoding: 10, // interrupts of the video decoder per second that count as "something is playing"
+  interrupts: "/proc/interrupts",
   idlePoll: 10000, // no app chosen
   slept: 10, // seconds of suspend that count as "the TV was off"
   boot: 300, // seconds after the start of the system in which a first run counts as "boot"
@@ -91,7 +97,7 @@ var CFG = {
   ]
 };
 
-var config = { app: null, others: [] };
+var config = { app: null, others: [], back: false };
 var configFile = null; // where the choice is kept, null = nowhere (lost when the service restarts)
 var stateFile = null; // where the last look is kept, null = nowhere
 var written = null; // the last look written there
@@ -105,7 +111,7 @@ var timer = null;
 var stopped = true;
 
 function log(message) {
-  events = events.concat(new Date().toISOString() + " " + message).slice(-20);
+  events = events.concat(new Date().toISOString() + " " + message).slice(-60);
 }
 
 function read(file) {
@@ -120,7 +126,13 @@ function read(file) {
 // Written next to the file and renamed, so that a power cut cannot leave half of it.
 function write(file, data) {
   try {
-    fs.writeFileSync(file + ".tmp", JSON.stringify(data));
+    var handle = fs.openSync(file + ".tmp", "w");
+    try {
+      fs.writeSync(handle, JSON.stringify(data));
+      if (file.indexOf("/tmp/") !== 0) fs.fsyncSync(handle);
+    } finally {
+      fs.closeSync(handle);
+    }
     fs.renameSync(file + ".tmp", file);
     return true;
   } catch (err) {
@@ -133,29 +145,36 @@ function clean(data) {
   if (data && Array.isArray(data.others)) {
     others = data.others.filter(function (id) { return typeof id === "string" && APP_ID.test(id); });
   }
-  return { app: data && typeof data.app === "string" && APP_ID.test(data.app) ? data.app : null, others: others };
+  return {
+    app: data && typeof data.app === "string" && APP_ID.test(data.app) ? data.app : null,
+    others: others,
+    back: !!data && data.back === true
+  };
 }
 
 function loadConfig() {
+  var newest = null;
   for (var i = 0; i < CFG.configs.length; i++) {
     var data = read(CFG.configs[i]);
-    if (data) {
-      config = clean(data);
-      configFile = CFG.configs[i];
-      return;
-    }
+    if (!data || (newest && !((data.at || 0) > (newest.at || 0)))) continue;
+    newest = data;
+    configFile = CFG.configs[i];
   }
+  config = clean(newest);
+  log(newest ? "settings read from " + configFile : "no settings stored");
 }
 
 function saveConfig(data) {
-  config = clean({ app: data.power_on_app, others: data.other_apps });
+  config = clean({ app: data.power_on_app, others: data.other_apps, back: data.return_to_app });
   armed = null; // choosing an app must not open it
   configFile = null;
-  for (var i = 0; i < CFG.configs.length; i++) {
-    if (configFile === null && write(CFG.configs[i], config)) configFile = CFG.configs[i];
-    else try { fs.unlinkSync(CFG.configs[i]); } catch (err) { /* not there */ }
+  var stored = { app: config.app, others: config.others, back: config.back, at: Date.now() };
+  for (var i = 0; i < CFG.configs.length && !configFile; i++) {
+    // read it back; never delete at the other places: on the TV two of the paths lead to the same file
+    if (write(CFG.configs[i], stored) && (read(CFG.configs[i]) || {}).at === stored.at) configFile = CFG.configs[i];
   }
-  log("app to open: " + (config.app || "none") + (configFile ? "" : " (could not be saved)"));
+  if (!config.back) forgetApps();
+  log("app to open: " + (config.app || "none") + (config.back ? ", also when another app closes" : "") + (configFile ? "" : " (could not be saved)"));
   if (!stopped && !opening) schedule(0);
 }
 
@@ -195,7 +214,130 @@ function judge(now, first) {
     log("not opening an app: noticed too late");
     reason = null;
   }
+  if (awake > CFG.fresh || slept > CFG.slept) forgetApps();
   armed = reason;
+}
+
+// Closed apps. The TV does not say what is on screen, only which apps run. The app that started last is taken
+// for the one on screen; when it is gone, nothing new started and nothing plays, the home screen is showing.
+// An app left with the Home button keeps running, so the home screen stays reachable that way.
+
+var order = {}; // running app -> number, the highest started last; 1 = in the background
+var numbers = 0;
+var opened = null; // app this service has just opened; it may have been running already
+var closed = null; // {app, at}: the app on screen has just closed
+var decoder = null; // {at, lines} of the last look
+
+function forgetApps() {
+  order = {};
+  closed = null;
+}
+
+function frontApp() {
+  var front = null;
+  for (var app in order) if (order[app] > 1 && (front === null || order[app] > order[front])) front = app;
+  return front; // null = not known
+}
+
+function isApp(id) {
+  if (/^HaBrewMsg1\./.test(id) || /service$/i.test(id)) return false;
+  if (/^(org\.tizen|com\.samsung)\./.test(id) && !/cobalt/i.test(id)) return false;
+  try {
+    var info = tizen.application.getAppInfo(id);
+    return !info || info.show !== false || /cobalt/i.test(id);
+  } catch (err) {
+    return true;
+  }
+}
+
+function runningApps(done) { // done(ids | null)
+  var answered = false;
+  function answer(ids) {
+    if (answered) return;
+    answered = true;
+    clearTimeout(limit);
+    done(ids);
+  }
+  var limit = setTimeout(function () { answer(null); }, 4000);
+  try {
+    tizen.application.getAppsContext(function (contexts) {
+      answer(contexts.map(function (context) { return String(context.appId); }));
+    }, function () { answer(null); });
+  } catch (err) {
+    answer(null);
+  }
+}
+
+// {name: count} of the interrupts, summed over the processor cores
+function interrupts() {
+  try {
+    var rows = fs.readFileSync(CFG.interrupts, "utf8").split("\n");
+    var cores = rows[0].trim().split(/\s+/).length;
+    var lines = {};
+    rows.slice(1).forEach(function (row) {
+      var words = row.trim().split(/\s+/);
+      if (words.length <= cores + 1) return;
+      var sum = 0;
+      for (var i = 1; i <= cores; i++) sum += parseInt(words[i], 10) || 0;
+      var name = words.slice(cores + 1).join(" ");
+      lines[name] = (lines[name] || 0) + sum;
+    });
+    return lines;
+  } catch (err) {
+    return null;
+  }
+}
+
+function isDecoder(name) {
+  return /(^|[^a-z])(sdp_(dv|ovde|dvde|mfc)|imvq-mfc-dec)([^a-z]|$)/i.test(name);
+}
+
+// true, false, or null when this TV does not let us see it
+function decoding() {
+  var now = { at: look().mono, lines: interrupts() };
+  var before = decoder;
+  decoder = now;
+  if (!now.lines || !before || !before.lines || now.at - before.at < 0.5) return null;
+  var known = null;
+  for (var name in now.lines) {
+    if (!isDecoder(name)) continue;
+    var rate = (now.lines[name] - (before.lines[name] || 0)) / (now.at - before.at);
+    known = known || rate >= CFG.decoding;
+  }
+  return known;
+}
+
+function watchApps(now, done) { // done(true) = another app closed, show the chosen one
+  var plays = decoding();
+  runningApps(function (ids) {
+    if (!ids) return done(false);
+    var apps = ids.filter(isApp);
+    var front = frontApp();
+    var first = !Object.keys(order).length;
+    var gone = Object.keys(order).filter(function (app) { return apps.indexOf(app) < 0; });
+    gone.forEach(function (app) {
+      log("closed: " + app + (app === front ? " (was on screen)" : "") + (plays ? ", something plays" : ""));
+      delete order[app];
+    });
+    if (front !== null && gone.indexOf(front) >= 0) {
+      for (var other in order) order[other] = 1;
+      closed = front === config.app ? null : { app: front, at: now.mono };
+    }
+    apps.forEach(function (app) {
+      if (order[app]) return;
+      order[app] = first ? 1 : (numbers = Math.max(numbers, 1) + 1);
+      if (first) return;
+      log("started: " + app);
+      closed = null;
+    });
+    if (opened && order[opened]) order[opened] = (numbers = Math.max(numbers, 1) + 1);
+    opened = null;
+    if (!closed || now.mono - closed.at < CFG.settle) return done(false);
+    if (plays && now.mono - closed.at < CFG.settle + CFG.fade) return done(false);
+    if (plays) log("not opening an app: something plays");
+    closed = null;
+    done(!plays);
+  });
 }
 
 function request(method, path, done) {
@@ -247,7 +389,7 @@ function anyRunning(apps, done) {
 
 function schedule(delay) {
   clearTimeout(timer);
-  if (!stopped) timer = setTimeout(tick, delay === undefined ? (config.app ? CFG.poll : CFG.idlePoll) : delay);
+  if (!stopped) timer = setTimeout(tick, delay === undefined ? (config.app ? (config.back ? CFG.backPoll : CFG.poll) : CFG.idlePoll) : delay);
 }
 
 function tick(first) {
@@ -259,10 +401,14 @@ function tick(first) {
     if (stopped || opening) return;
     if (state !== power) log("TV: " + (state || "no answer"));
     power = state;
-    if (state !== null && state !== "on") armed = "standby";
+    if (state !== null && state !== "on") {
+      armed = "standby";
+      forgetApps();
+    }
     if (state === "on" && armed) {
       var reason = armed;
       armed = null;
+      forgetApps();
       if (config.app) {
         remember();
         opening = true;
@@ -270,12 +416,19 @@ function tick(first) {
       }
     }
     remember();
-    schedule();
+    if (state !== "on" || !config.app || !config.back) return schedule();
+    watchApps(now, function (back) {
+      if (stopped || opening) return;
+      if (!back) return schedule();
+      opening = true;
+      open("closed", now.up);
+    });
   });
 }
 
 function remember() {
   previous.armed = armed;
+  previous.order = order;
   if (!stateFile) return;
   var flash = stateFile !== CFG.states[0];
   if (flash && written && written.armed === armed && previous.mono - written.mono < CFG.flash) return;
@@ -289,6 +442,7 @@ function open(reason, up) {
     result = { at: new Date().toISOString(), app: app, reason: reason, opened: ok, tries: tries, detail: message || null };
     log((ok ? "opened " : "did not open ") + app + " (" + reason + ")" + (message ? ": " + message : ""));
     previous = look(); // the time spent here does not count as "not looking"
+    if (ok) opened = app;
     remember();
     schedule();
   }
@@ -352,6 +506,10 @@ function watch() {
     stateFile = CFG.states[i];
     if (data && typeof data.mono === "number" && typeof data.up === "number") previous = data;
   }
+  if (previous && previous.boot === bootId() && previous.order && typeof previous.order === "object") {
+    order = previous.order;
+    for (var id in order) numbers = Math.max(numbers, Number(order[id]) || 0);
+  }
   tick(true);
 }
 
@@ -375,6 +533,9 @@ function health() {
     power_on: {
       app: config.app,
       other_apps: config.others,
+      return_to_app: config.back,
+      on_screen: config.back ? frontApp() : null, // the best guess
+      file: configFile,
       saved: configFile !== null,
       tracking: stateFile !== null,
       tv: power,
@@ -385,8 +546,31 @@ function health() {
   };
 }
 
+function debug(done) {
+  var before = interrupts();
+  runningApps(function (ids) {
+    setTimeout(function () {
+      var after = interrupts();
+      var rates = {};
+      for (var name in after || {}) {
+        var rate = Math.round((after[name] - ((before || {})[name] || 0)) / 2);
+        if (rate > 0 || isDecoder(name)) rates[name] = rate;
+      }
+      done({
+        apps: ids,
+        counted: ids && ids.filter(isApp),
+        order: order,
+        interrupts: after ? rates : null,
+        webapis: typeof webapis === "undefined" ? null : Object.keys(webapis),
+        tizen: typeof tizen === "undefined" ? null : Object.keys(tizen)
+      });
+    }, 2000);
+  });
+}
+
 function handle(req, res) {
   if (req.method === "GET" && req.url === "/health") return reply(res, 200, health());
+  if (req.method === "GET" && req.url === "/debug") return debug(function (data) { reply(res, 200, data); });
   if (req.method !== "POST" || (req.url !== "/notify" && req.url !== "/config")) return reply(res, 404, { error: "not found" });
   if (req.headers["x-ha-brew-token"] !== TOKEN) return reply(res, 403, { error: "wrong token" });
   var body = "";

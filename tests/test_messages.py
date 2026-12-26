@@ -230,6 +230,7 @@ async def test_message_sent_twice_is_shown_once(hass: HomeAssistant, setup, fake
 
 
 SELECT = "select.m70_app_opened_at_power_on"
+SWITCH = "switch.m70_return_to_power_on_app"
 
 
 async def test_choose_the_app_to_open(hass: HomeAssistant, setup, fake_tv, hass_ws_client) -> None:  # noqa: F811
@@ -261,13 +262,18 @@ async def test_choose_the_app_to_open(hass: HomeAssistant, setup, fake_tv, hass_
     assert (await coordinator.messages.async_health())["power_on"]["app"] == "NuvioTV001.NuvioTV"
     assert hass.states.get(SELECT).attributes["on_tv"] is True
 
+    assert hass.states.get(SWITCH).state == "off"
+    await hass.services.async_call("switch", "turn_on", {"entity_id": SWITCH}, blocking=True)
+    assert hass.states.get(SWITCH).state == "on" and hass.states.get(SELECT).state == "Nuvio TV"
+    assert (await coordinator.messages.async_health())["power_on"]["return_to_app"] is True
+
     # the panel changes the same thing, the choice survives a reload
     overview = await _ws(client, type="habrew/overview")
     app = next(a for a in overview["result"]["tvs"][0]["apps"] if a["subentry_id"] == sid)
-    assert app["power_on_app"] == "app1"
+    assert (app["power_on_app"], app["return_to_app"]) == ("app1", True)
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    assert hass.states.get(SELECT).state == "Nuvio TV"
+    assert hass.states.get(SELECT).state == "Nuvio TV" and hass.states.get(SWITCH).state == "on"
     update = {"type": "habrew/app/update", "entry_id": entry.entry_id}
     result = await _ws(client, **update, subentry_id=sid, power_on_app=None)
     assert result["success"], result
@@ -277,7 +283,17 @@ async def test_choose_the_app_to_open(hass: HomeAssistant, setup, fake_tv, hass_
         result = await _ws(client, **update, subentry_id=target, power_on_app=chosen)
         assert result["error"]["code"] == "not_supported"
 
-    # an app from before 0.11.0b3 on the TV
+    result = await _ws(client, **update, subentry_id=sid, return_to_app=False)
+    assert result["success"] and hass.states.get(SWITCH).state == "off"
+
+    # older versions of the app on the TV
+    old = {"version": "1.1.0", "power_on": {"app": None, "other_apps": ["NuvioTV001.NuvioTV"]}}
+    with patch.object(entry.runtime_data.messages, "async_health", AsyncMock(return_value=old)):
+        await entry.runtime_data.messages.async_sync()
+        assert entry.runtime_data.messages.power_on["app"] is None
+        with pytest.raises(HomeAssistantError) as err:
+            await hass.services.async_call("switch", "turn_on", {"entity_id": SWITCH}, blocking=True)
+    assert err.value.translation_key == "messages_outdated"
     with patch.object(entry.runtime_data.messages, "async_health", AsyncMock(return_value={"version": "1.0.0"})):
         result = await _ws(client, **update, subentry_id=sid, power_on_app="app1")
     assert result["error"]["code"] == "messages_outdated"
@@ -317,8 +333,21 @@ async def test_opening_the_app_on_the_tv(tmp_path) -> None:
         "only the API may open apps": [f"rest:{haven}"],
         "never opens": [],
         "turned off again": [],
+        "back: chosen": [haven],  # the TV was in standby before
+        "back: app closed": [haven],
+        "back: the app itself closed": [],
+        "back: another app instead": [],
+        "back: background app stopped": [],
+        "back: something plays": [],
+        "back: service restarted meanwhile": [haven],
+        "back: standby": [haven],
+        "back: started": [haven],
         "nothing chosen": [],
     }
+    assert results["back: another app instead"]["power_on"]["on_screen"] == "b.Tube"
+    assert results["back: app closed"]["power_on"]["result"]["reason"] == "closed"
+    # the choice survives a restart of the TV
+    assert any("settings read from" in e for e in results["started"]["power_on"]["events"])
     info = results["chosen while watching"]["power_on"]
     assert (info["app"], info["other_apps"], info["saved"], info["tracking"]) == (
         haven,

@@ -138,7 +138,7 @@ class TvMessages:
         own = messages_subentry(coordinator)
         chosen = coordinator.app_id(coordinator.power_on_app) if coordinator.power_on_app else None
         others = {coordinator.app_id(sid) for sid in coordinator.app_subentries if sid != own} - {None, chosen}
-        return {"power_on_app": chosen, "other_apps": sorted(others)}
+        return {"power_on_app": chosen, "other_apps": sorted(others), "return_to_app": coordinator.return_to_app}
 
     async def async_sync(self, raise_errors: bool = False) -> None:
         """Make the TV know the chosen app and read what it did last time. Quiet while the TV is off."""
@@ -161,7 +161,11 @@ class TvMessages:
                 raise self._error("messages_outdated")
             return {}
         wanted = self._wanted()
-        if {"power_on_app": info.get("app"), "other_apps": info.get("other_apps")} != wanted:
+        if "return_to_app" not in info:  # version 1.1.0
+            if raise_errors and self.coordinator.return_to_app:
+                raise self._error("messages_outdated")
+            wanted.pop("return_to_app")
+        if {key: info.get("app" if key == "power_on_app" else key) for key in wanted} != wanted:
             try:
                 status, text = await self._post("/config", wanted)
             except (aiohttp.ClientError, TimeoutError) as err:
@@ -174,7 +178,7 @@ class TvMessages:
                 return None
             info = (await self.async_health() or {}).get("power_on") or info
         # what changes all the time would only write new states
-        return {key: info.get(key) for key in ("app", "saved", "tracking", "result")}
+        return {key: info.get(key) for key in ("app", "return_to_app", "saved", "tracking", "result")}
 
     async def async_ensure_running(self, version: str) -> None:
         """After an install: the TV does not start the service by itself, opening the app does."""

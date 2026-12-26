@@ -172,7 +172,7 @@ data:
 
 There is also the entity `notify.<tv>_messages` for `notify.send_message`. The action fails when the TV is off, so check first that the TV is on. While the TV is on but the app does not answer (the TV restarts it now and then), Home Assistant keeps trying for about 20 seconds. The app listens on port 8195 and accepts messages only with a token that HA-Brew writes into the package.
 
-**Open an app when the TV turns on** (new in 0.11.0b3): pencil icon next to *HA-Brew Messages* → **Open when the TV turns on**, or the entity `select.<tv>_app_opened_at_power_on`. Handy for a launcher or a Home Assistant dashboard. The TV does it by itself, without Home Assistant. If you have an automation for the same thing, turn it off once this works. The attributes `last_opened` and `last_detail` of the entity say how it went.
+**Open an app when the TV turns on** (new in 0.11.0b3): pencil icon next to *HA-Brew Messages* → **Open when the TV turns on**, or the entity `select.<tv>_app_opened_at_power_on`. Tick **Return to it when another app closes** (`switch.<tv>_return_to_power_on_app`, new in 0.11.0b4) to see it also after leaving another app with the Back button. Handy for a launcher or a Home Assistant dashboard. The TV does it by itself, without Home Assistant. If you have an automation for the same thing, turn it off once this works. The attributes `last_opened` and `last_detail` of the entity say how it went.
 
 ---
 

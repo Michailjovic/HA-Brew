@@ -165,6 +165,8 @@ const STRINGS = {
     power_on: "Open when the TV turns on",
     power_on_none: "Nothing",
     power_on_hint: "The TV opens the app by itself, without Home Assistant. Needs HA-Brew Messages 1.1.0 or newer.",
+    return_to_app: "Return to it when another app closes",
+    return_hint: "For example after leaving YouTube with the Back button. The Home button still shows the TV's home screen. Needs HA-Brew Messages 1.2.0 or newer.",
     power_on_chip: "At power-on: {app}",
     messages_test: "Show a test message",
     messages_test_text: "Messages from Home Assistant work.",
@@ -333,6 +335,8 @@ const STRINGS = {
     power_on: "Po zapnutí TV otevřít",
     power_on_none: "Nic",
     power_on_hint: "Televize aplikaci otevře sama, bez Home Assistantu. Potřebuje HA-Brew Messages 1.1.0 nebo novější.",
+    return_to_app: "Vracet se do ní po zavření jiné aplikace",
+    return_hint: "Třeba když opustíš YouTube tlačítkem Zpět. Tlačítko Domů dál ukáže domovskou obrazovku televize. Potřebuje HA-Brew Messages 1.2.0 nebo novější.",
     power_on_chip: "Po zapnutí: {app}",
     messages_test: "Ukázat zkušební zprávu",
     messages_test_text: "Zprávy z Home Assistantu fungují. Příliš žluťoučký kůň.",
@@ -773,6 +777,7 @@ class HaBrewPanel extends HTMLElement {
       const playback = fd.playback === "on";
       if (app.playback_supported && playback !== app.playback) payload.playback = playback;
       if ("power_on_app" in fd && (fd.power_on_app || null) !== (app.power_on_app || null)) payload.power_on_app = fd.power_on_app || null;
+      if ("power_on_app" in fd && (fd.return_to_app === "on") !== !!app.return_to_app) payload.return_to_app = fd.return_to_app === "on";
       if ("pin" in fd && fd.pin !== "keep" && (fd.pin || null) !== (app.pin || null)) payload.pin = fd.pin || null;
       const result = await this._run("form", () => this._ws("app/update", payload), null, onError);
       if (!result) return;
@@ -1173,7 +1178,9 @@ class HaBrewPanel extends HTMLElement {
       .map((o) => `<option value="${esc(o.subentry_id)}" ${o.subentry_id === a.power_on_app ? "selected" : ""}>${esc(o.title)}</option>`)
       .join("");
     return `<label>${this.t("power_on")}<select name="power_on_app"><option value="">${this.t("power_on_none")}</option>${options}</select></label>
-      <div class="hint form-hint">${this.t("power_on_hint")}</div>`;
+      <div class="hint form-hint">${this.t("power_on_hint")}</div>
+      <label class="check"><input type="checkbox" name="return_to_app" ${a.return_to_app ? "checked" : ""}> ${this.t("return_to_app")}</label>
+      <div class="hint form-hint">${this.t("return_hint")}</div>`;
   }
 
   _manageForm(tv, a) {

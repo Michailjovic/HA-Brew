@@ -115,6 +115,7 @@ WAKE_POLL = 3  # seconds between reachability checks while waking up
 WAKE_SETTLE = 2  # extra wait after the TV starts answering
 
 type HabrewConfigEntry = ConfigEntry[HabrewCoordinator]
+KEEP: Any = object()  # "leave it as it is", where None means something else
 
 
 @dataclass
@@ -267,6 +268,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
         self._messages_token = ""
         self.messages = TvMessages(hass, self)
         self.power_on_app: str | None = None  # app subentry HA-Brew Messages opens when the TV turns on
+        self.return_to_app = False  # … and when another app closes
 
     # ------------------------------------------------------------------ helpers
 
@@ -344,9 +346,15 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
             self._save()
         return self._messages_token
 
-    async def async_set_power_on_app(self, subentry_id: str | None) -> None:
-        """Choose what the TV opens when it turns on (None = nothing) and tell the TV if it is on."""
-        self.power_on_app = subentry_id
+    async def async_set_power_on_app(self, subentry_id: str | None = KEEP, return_to_app: bool | None = None) -> None:
+        """Choose what the TV opens when it turns on (None = nothing) and whether also when another app closes.
+
+        The TV learns it right away if it is on.
+        """
+        if subentry_id is not KEEP:
+            self.power_on_app = subentry_id
+        if return_to_app is not None:
+            self.return_to_app = return_to_app
         self._save()
         self.async_update_listeners()
         await self.messages.async_sync(raise_errors=True)
@@ -421,6 +429,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
         self._messages_token = stored.get("messages_token") or ""
         power_on_app = stored.get("power_on_app")
         self.power_on_app = power_on_app if power_on_app in self.app_subentries else None
+        self.return_to_app = bool(stored.get("return_to_app"))
         self.seen = {k for k in stored.get("seen", self.installed_releases) if k in self.app_subentries}
         await self.hass.async_add_executor_job(self._clean_cache, set(self.app_subentries))
         self.data = HabrewData(
@@ -444,6 +453,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
             "playback": self._playback_webhooks,
             "messages_token": self._messages_token,
             "power_on_app": self.power_on_app,
+            "return_to_app": self.return_to_app,
         }
         if self.is_webos:
             out["devmode"] = asdict(self.data.devmode) if self.data.devmode else None
