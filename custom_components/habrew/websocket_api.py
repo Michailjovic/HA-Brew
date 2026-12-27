@@ -45,7 +45,7 @@ from .const import (
 from .coordinator import KEEP, HabrewConfigEntry, HabrewCoordinator, get_catalog_client, get_github_client
 from .drivers.tizen import UserSettingsError, validate_settings
 from .github import GitHubError, NoMatchingAsset
-from .platforms import SPECS, is_player, spec_for, tv_entries
+from .platforms import SPECS, is_tv, spec_for, tv_entries
 from .playback import playback_supported
 from .presets import preset_for_package
 from .stremio import StremioError, get_account, missing
@@ -85,7 +85,7 @@ def async_register(hass: HomeAssistant) -> None:
 
 def _entry(hass: HomeAssistant, entry_id: str) -> HabrewConfigEntry:
     entry = hass.config_entries.async_get_entry(entry_id)
-    if entry is None or entry.domain != DOMAIN or is_player(entry):
+    if entry is None or entry.domain != DOMAIN or not is_tv(entry):
         raise HomeAssistantError(f"Unknown TV {entry_id}")
     return entry
 

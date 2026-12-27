@@ -1,4 +1,4 @@
-"""Sensors: LG Developer Mode hours left, Samsung active app, playback."""
+"""Sensors: LG Developer Mode hours left, Samsung active app, playback, sound in an AV receiver."""
 
 from __future__ import annotations
 
@@ -8,13 +8,16 @@ from typing import Any
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .active_app import ActiveAppCoordinator
+from .const import DOMAIN
 from .coordinator import HabrewConfigEntry, HabrewCoordinator
-from .platforms import tv_device_info
+from .platforms import is_receiver, tv_device_info
 from .playback import PLAYBACK_STATES, Playback, PlaybackReceiver
+from .receiver import Receiver
 from .stremio import StremioWatch
 
 PARALLEL_UPDATES = 0
@@ -23,6 +26,9 @@ PARALLEL_UPDATES = 0
 async def async_setup_entry(
     hass: HomeAssistant, entry: HabrewConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
+    if is_receiver(entry):
+        async_add_entities(cls(entry) for cls in (SignalSensor, SoundModeSensor, SpeakersSensor))
+        return
     coordinator = entry.runtime_data
     if coordinator.is_webos:
         async_add_entities([DevModeRemainingSensor(coordinator)])
@@ -173,3 +179,78 @@ class LastKeySensor(_PlaybackEntity):
     @property
     def native_value(self) -> datetime | None:
         return self._app.last_key
+
+
+class ReceiverSensor(SensorEntity):
+    """What an AV receiver says about the sound."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, entry: HabrewConfigEntry) -> None:
+        self._receiver: Receiver = entry.runtime_data
+        self._attr_unique_id = f"{entry.entry_id}_{self._attr_translation_key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)}, name=entry.title, model=entry.data.get("model")
+        )
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(self._receiver.async_add_listener(self.async_write_ha_state))
+
+    @property
+    def available(self) -> bool:
+        return self._receiver.available
+
+
+class SignalSensor(ReceiverSensor):
+    """The sound that arrives, for example "PCM 2.0" or "DTS-HD MA 7.1"."""
+
+    _attr_translation_key = "input_signal"
+    _attr_icon = "mdi:surround-sound"
+
+    @property
+    def native_value(self) -> str | None:
+        if not self._receiver.is_on:
+            return STATE_OFF
+        return "no_signal" if self._receiver.has_signal is False else self._receiver.signal
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        receiver = self._receiver
+        known = receiver.is_on and bool(receiver.has_signal)
+        return {
+            "format": receiver.format if known else None,
+            "channels": receiver.channels if known else [],
+            "sample_rate_khz": receiver.sample_rate if known else None,
+            "digital_input": receiver.lines.get("SD"),
+        }
+
+
+class SoundModeSensor(ReceiverSensor):
+    """How the receiver processes it, for example "DTS Neural:X"."""
+
+    _attr_translation_key = "sound_mode"
+    _attr_icon = "mdi:tune-vertical"
+
+    @property
+    def native_value(self) -> str | None:
+        return (self._receiver.lines.get("SYSMI") or None) if self._receiver.is_on else STATE_OFF
+
+
+class SpeakersSensor(ReceiverSensor):
+    """How many speakers play; more than channels in the signal means that the receiver adds the rest."""
+
+    _attr_translation_key = "active_speakers"
+    _attr_icon = "mdi:speaker-multiple"
+
+    @property
+    def native_value(self) -> int | None:
+        if not self._receiver.is_on:
+            return 0
+        return self._receiver.speakers[0] if self._receiver.speakers else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        speakers = self._receiver.speakers if self._receiver.is_on else None
+        return {"speakers": speakers[1] if speakers else []}

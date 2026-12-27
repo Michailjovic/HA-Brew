@@ -35,7 +35,8 @@ from .const import (
 )
 from .coordinator import HabrewConfigEntry, HabrewCoordinator, update_extra_repos
 from .drivers.tizen.messages import MESSAGES_ICON
-from .platforms import is_player, tv_device_fields
+from .platforms import is_player, is_receiver, tv_device_fields
+from .receiver import Receiver
 
 PLATFORMS: list[Platform] = [
     Platform.UPDATE,
@@ -48,6 +49,7 @@ PLATFORMS: list[Platform] = [
     Platform.MEDIA_PLAYER,
 ]
 PLAYER_PLATFORMS: list[Platform] = [Platform.IMAGE]
+RECEIVER_PLATFORMS: list[Platform] = [Platform.SENSOR]
 # unique_id suffixes of TV-level entities (everything else is an app subentry id)
 TV_ENTITY_SUFFIXES = {"devmode_remaining", "devmode_extend", "active_app"}
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -81,9 +83,14 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: HabrewConfigEntry) -> bool:
-    """Set up one TV or another media player."""
+    """Set up one TV, another media player or an AV receiver."""
     if is_player(entry):
         await hass.config_entries.async_forward_entry_setups(entry, PLAYER_PLATFORMS)
+        return True
+    if is_receiver(entry):
+        entry.runtime_data = Receiver(hass, entry)
+        await hass.config_entries.async_forward_entry_setups(entry, RECEIVER_PLATFORMS)
+        entry.async_on_unload(entry.runtime_data.async_start())
         return True
 
     valid_certs = {s.data[CONF_CERT_ID] for s in entry.subentries.values() if s.subentry_type == SUBENTRY_CERTIFICATE}
@@ -171,6 +178,8 @@ async def _async_reload(hass: HomeAssistant, entry: HabrewConfigEntry) -> None:
 async def async_unload_entry(hass: HomeAssistant, entry: HabrewConfigEntry) -> bool:
     if is_player(entry):
         return await hass.config_entries.async_unload_platforms(entry, PLAYER_PLATFORMS)
+    if is_receiver(entry):
+        return await hass.config_entries.async_unload_platforms(entry, RECEIVER_PLATFORMS)
     if unloaded := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         await entry.runtime_data.async_flush()
     return unloaded

@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.0b13] - 2026-12-27
+
+### Added
+- **Which sound really arrives in an AV receiver** (Denon, Marantz): *Settings → Devices & services → Add integration → HA-Brew → AV receiver Denon or Marantz* and enter its IP address. Three diagnostic sensors:
+  - *Input signal*, for example `PCM 2.0` or `DTS-HD MA 7.1`, with the channels, the sampling rate and the digital input as attributes,
+  - *Sound mode*, for example `DTS Neural:X`,
+  - *Active speakers*. More speakers than channels in the signal means that the receiver adds the rest.
+
+  The receiver reports changes by itself. HA-Brew only reads and never changes the volume, the input or the sound mode. Receivers that do not report their channels show only the format.
+
 ## [0.11.0b12] - 2026-12-27
 
 ### Added

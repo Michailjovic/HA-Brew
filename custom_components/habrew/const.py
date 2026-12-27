@@ -6,12 +6,13 @@ from datetime import timedelta
 from typing import Final
 
 DOMAIN: Final = "habrew"
-VERSION: Final = "0.11.0b12"
+VERSION: Final = "0.11.0b13"
 USER_AGENT: Final = f"HA-Brew/{VERSION}"
 
 PLATFORM_TIZEN: Final = "tizen"
 PLATFORM_WEBOS: Final = "webos"
 PLATFORM_PLAYER: Final = "player"  # another media player (projector): only a wide picture
+PLATFORM_RECEIVER: Final = "receiver"  # AV receiver Denon / Marantz: only what sound arrives
 CONF_SOURCE_ENTITY: Final = "source_entity"
 
 CONF_PLATFORM: Final = "platform"

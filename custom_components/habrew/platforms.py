@@ -10,7 +10,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 
-from .const import CONF_PLATFORM, DOMAIN, PLATFORM_PLAYER, PLATFORM_TIZEN, PLATFORM_WEBOS
+from .const import CONF_PLATFORM, DOMAIN, PLATFORM_PLAYER, PLATFORM_RECEIVER, PLATFORM_TIZEN, PLATFORM_WEBOS
 from .drivers.base import PackageMetadata
 from .drivers.tizen import TizenApp, inject_playback, read_wgt_metadata
 from .drivers.webos import WebosApp, inject_playback_ipk, read_ipk_metadata
@@ -64,13 +64,23 @@ SPECS: dict[str, PlatformSpec] = {
 
 
 def is_player(entry: ConfigEntry) -> bool:
-    """Another media player (projector); it has no coordinator, apps or certificates."""
+    """Another media player (projector)."""
     return entry.data.get(CONF_PLATFORM) == PLATFORM_PLAYER
+
+
+def is_receiver(entry: ConfigEntry) -> bool:
+    """AV receiver."""
+    return entry.data.get(CONF_PLATFORM) == PLATFORM_RECEIVER
+
+
+def is_tv(entry: ConfigEntry) -> bool:
+    """Only TVs have a coordinator, apps and certificates."""
+    return not is_player(entry) and not is_receiver(entry)
 
 
 def tv_entries(hass: HomeAssistant) -> list[ConfigEntry]:
     """Config entries of TVs."""
-    return [entry for entry in hass.config_entries.async_entries(DOMAIN) if not is_player(entry)]
+    return [entry for entry in hass.config_entries.async_entries(DOMAIN) if is_tv(entry)]
 
 
 def spec_for(data: Mapping[str, Any]) -> PlatformSpec:

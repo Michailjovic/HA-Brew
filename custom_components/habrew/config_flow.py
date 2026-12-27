@@ -85,6 +85,7 @@ from .const import (
     DEFAULT_WAKE_TIMEOUT,
     DOMAIN,
     PLATFORM_PLAYER,
+    PLATFORM_RECEIVER,
     PLATFORM_TIZEN,
     PLATFORM_WEBOS,
     PRESET_CUSTOM,
@@ -112,8 +113,9 @@ from .drivers.tizen import (
 from .drivers.webos import WebosDevice, WebosDeviceInfo, fetch_key, load_key
 from .drivers.wol import normalize_mac
 from .github import GitHubError, NoMatchingAsset
-from .platforms import is_player, spec_for, tv_entries
+from .platforms import is_tv, spec_for, tv_entries
 from .presets import PRESETS, presets_for
+from .receiver import async_probe
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -152,7 +154,7 @@ class HabrewConfigFlow(ConfigFlow, domain=DOMAIN):
         self._name = ""
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="user", menu_options=["tv", "player"])
+        return self.async_show_menu(step_id="user", menu_options=["tv", "player", "receiver"])
 
     async def async_step_player(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Another media player, for example a projector: HA-Brew only finds wide pictures for it."""
@@ -175,6 +177,32 @@ class HabrewConfigFlow(ConfigFlow, domain=DOMAIN):
                     vol.Optional(CONF_NAME): str,
                 }
             ),
+        )
+
+    async def async_step_receiver(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """AV receiver Denon / Marantz: HA-Brew only reads which sound arrives in it."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            host = user_input[CONF_HOST].strip()
+            try:
+                model, mac = await async_probe(host)
+            except ValueError:
+                errors["base"] = "not_receiver"
+            except (TimeoutError, OSError) as err:
+                _LOGGER.debug("Cannot connect to %s: %s", host, err)
+                errors["base"] = "cannot_connect_receiver"
+            else:
+                await self.async_set_unique_id(f"{PLATFORM_RECEIVER}_{mac or host}")
+                self._abort_if_unique_id_configured(updates={CONF_HOST: host}, error="receiver_configured")
+                return self.async_create_entry(
+                    title=(user_input.get(CONF_NAME) or "").strip() or model or "AV receiver",
+                    data={CONF_PLATFORM: PLATFORM_RECEIVER, CONF_HOST: host, "model": model},
+                )
+        schema = vol.Schema({vol.Required(CONF_HOST): str, vol.Optional(CONF_NAME): str})
+        return self.async_show_form(
+            step_id="receiver",
+            data_schema=self.add_suggested_values_to_schema(schema, user_input),
+            errors=errors,
         )
 
     async def async_step_tv(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -293,12 +321,12 @@ class HabrewConfigFlow(ConfigFlow, domain=DOMAIN):
     @classmethod
     @callback
     def async_supports_options_flow(cls, config_entry: ConfigEntry) -> bool:
-        return not is_player(config_entry)
+        return is_tv(config_entry)
 
     @classmethod
     @callback
     def async_get_supported_subentry_types(cls, config_entry: ConfigEntry) -> dict[str, type[ConfigSubentryFlow]]:
-        if is_player(config_entry):
+        if not is_tv(config_entry):
             return {}
         if not spec_for(config_entry.data).needs_certificate:
             return {SUBENTRY_APP: AppSubentryFlow}

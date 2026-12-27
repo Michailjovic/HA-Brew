@@ -3,10 +3,11 @@
     "step": {
       "user": {
         "title": "What do you want to add?",
-        "description": "**TV:** apps, updates and more.\n\n**Projector or another player:** a wide picture of the film for your dashboard, made from a media player you already have in Home Assistant.",
+        "description": "**TV:** apps, updates and more.\n\n**Projector or another player:** a wide picture of the film for your dashboard, made from a media player you already have in Home Assistant.\n\n**AV receiver:** which sound really arrives in it, for example PCM 2.0 or DTS-HD MA 7.1.",
         "menu_options": {
           "tv": "TV (Samsung, LG)",
-          "player": "Projector or another player (picture only)"
+          "player": "Projector or another player (picture only)",
+          "receiver": "AV receiver Denon or Marantz (sound info only)"
         }
       },
       "tv": {
@@ -32,6 +33,17 @@
           "source_entity": "The one that shows the title and picture of the film, usually the one from Google Cast."
         }
       },
+      "receiver": {
+        "title": "AV receiver Denon or Marantz",
+        "description": "HA-Brew shows the format and channels of the incoming signal, the sound mode and the number of playing speakers. It only reads; it never changes the volume, the input or the sound mode.",
+        "data": {
+          "host": "IP address of the receiver",
+          "name": "Name (optional)"
+        },
+        "data_description": {
+          "host": "The receiver must be on. If it does not answer, turn on Network Control in its menu."
+        }
+      },
       "webos": {
         "title": "LG TV: Developer Mode key",
         "description": "On the TV open the **Developer Mode** app, switch **Key Server** on and type the **passphrase** shown on the screen (6 characters). Home Assistant downloads the key from {host} once; afterwards you can switch Key Server off.",
@@ -51,13 +63,16 @@
       "cannot_connect": "Cannot connect to the TV. Check that it is on, Developer Mode is enabled and Host PC IP is set to this Home Assistant's IP address.",
       "key_server": "The Key Server on the TV is not reachable. Open the Developer Mode app on the TV and switch Key Server on.",
       "invalid_passphrase": "Wrong passphrase.",
-      "cannot_connect_webos": "The TV does not accept SSH connections on port 9922. Check that Dev Mode Status is on."
+      "cannot_connect_webos": "The TV does not accept SSH connections on port 9922. Check that Dev Mode Status is on.",
+      "cannot_connect_receiver": "Cannot connect to the receiver. Check the IP address and that it is on.",
+      "not_receiver": "Something answers at this address, but it is not a Denon or Marantz receiver."
     },
     "abort": {
       "already_configured": "This TV is already configured.",
       "reauth_successful": "The key was updated.",
       "wrong_tv": "This is a different TV (serial number does not match).",
-      "player_configured": "This media player is already added."
+      "player_configured": "This media player is already added.",
+      "receiver_configured": "This receiver is already added."
     }
   },
   "config_subentries": {
@@ -406,6 +421,41 @@
       },
       "last_key": {
         "name": "{app} last remote use"
+      },
+      "input_signal": {
+        "name": "Input signal",
+        "state": {
+          "off": "Off",
+          "no_signal": "No signal"
+        },
+        "state_attributes": {
+          "format": {
+            "name": "Format"
+          },
+          "channels": {
+            "name": "Channels"
+          },
+          "sample_rate_khz": {
+            "name": "Sampling rate (kHz)"
+          },
+          "digital_input": {
+            "name": "Digital input"
+          }
+        }
+      },
+      "sound_mode": {
+        "name": "Sound mode",
+        "state": {
+          "off": "Off"
+        }
+      },
+      "active_speakers": {
+        "name": "Active speakers",
+        "state_attributes": {
+          "speakers": {
+            "name": "Speakers"
+          }
+        }
       }
     },
     "button": {

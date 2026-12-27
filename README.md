@@ -250,6 +250,15 @@ Some apps, for example Nuvio on a projector with Android TV, announce only a tal
 
 Pictures that are not tall (YouTube, Stremio) are passed on unchanged. The film is found in Cinemeta, the public database of Stremio, by its title and the year in the name of the file, or by its length. If nothing fits, the poster stays.
 
+### Which sound arrives in an AV receiver
+
+TVs and projectors often turn surround sound of their own apps into stereo, and the receiver hides it by adding the missing channels. HA-Brew shows what really arrives in a Denon or Marantz receiver.
+
+1. **Settings → Devices & services → Add integration → HA-Brew → AV receiver Denon or Marantz**.
+2. Enter the IP address of the receiver (it must be on) → **Submit**.
+
+You get the sensors **Input signal** (`PCM 2.0`, `DTS-HD MA 7.1`, ...), **Sound mode** and **Active speakers**. HA-Brew only reads; it does not control the receiver.
+
 ### More LG repositories
 
 *Settings → Devices & services → HA-Brew → Configure* (LG TV) → **Additional repositories**: the address of an `apps.json` in Homebrew Channel format, e.g. `https://raw.githubusercontent.com/NuvioMedia/NuvioTVWebOS/main/webosbrew/apps.json`. Its apps then appear in the catalog. Add only repositories you trust.

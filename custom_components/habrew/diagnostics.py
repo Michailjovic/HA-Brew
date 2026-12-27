@@ -10,6 +10,7 @@ from dataclasses import asdict
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
 from .const import (
@@ -27,6 +28,7 @@ from .const import (
 from .coordinator import HabrewConfigEntry
 from .drivers.base import DeviceError
 from .messages import messages_subentry
+from .platforms import is_receiver, is_tv
 from .stremio import get_account, missing
 
 # keys anywhere in the output whose values identify the user, the TV or unlock it
@@ -52,7 +54,7 @@ LIVE_TIMEOUT = 45
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: HabrewConfigEntry) -> dict[str, Any]:
-    coordinator = getattr(entry, "runtime_data", None)
+    coordinator = getattr(entry, "runtime_data", None) if is_tv(entry) else None
     apps: dict[str, Any] = {}
     certificates: dict[str, Any] = {}
     for sid, sub in entry.subentries.items():
@@ -67,6 +69,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: HabrewC
         "apps": apps,
         "certificates": certificates,
     }
+    if is_receiver(entry) and entry.state is ConfigEntryState.LOADED:
+        out["receiver"] = {"available": entry.runtime_data.available, "lines": dict(entry.runtime_data.lines)}
     if coordinator is not None and coordinator.data is not None:
         data = coordinator.data
         out["state"] = {

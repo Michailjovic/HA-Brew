@@ -3,10 +3,11 @@
     "step": {
       "user": {
         "title": "Co chceš přidat?",
-        "description": "**Televize:** aplikace, aktualizace a další.\n\n**Projektor nebo jiný přehrávač:** široký obrázek filmu pro dashboard z přehrávače, který už v Home Assistantu máš.",
+        "description": "**Televize:** aplikace, aktualizace a další.\n\n**Projektor nebo jiný přehrávač:** široký obrázek filmu pro dashboard z přehrávače, který už v Home Assistantu máš.\n\n**AV receiver:** jaký zvuk do něj opravdu přichází, třeba PCM 2.0 nebo DTS-HD MA 7.1.",
         "menu_options": {
           "tv": "Televize (Samsung, LG)",
-          "player": "Projektor nebo jiný přehrávač (jen obrázek)"
+          "player": "Projektor nebo jiný přehrávač (jen obrázek)",
+          "receiver": "AV receiver Denon nebo Marantz (jen informace o zvuku)"
         }
       },
       "tv": {
@@ -32,6 +33,17 @@
           "source_entity": "Ten, který ukazuje název a obrázek filmu, obvykle z Google Cast."
         }
       },
+      "receiver": {
+        "title": "AV receiver Denon nebo Marantz",
+        "description": "HA-Brew ukazuje formát a kanály příchozího signálu, zvukový režim a počet hrajících reproduktorů. Jen čte, nikdy nemění hlasitost, vstup ani zvukový režim.",
+        "data": {
+          "host": "IP adresa receiveru",
+          "name": "Název (nepovinné)"
+        },
+        "data_description": {
+          "host": "Receiver musí být zapnutý. Když neodpovídá, zapni v jeho nabídce ovládání po síti (Network Control)."
+        }
+      },
       "webos": {
         "title": "LG TV: klíč z Developer Mode",
         "description": "Na televizi otevři aplikaci **Developer Mode**, zapni **Key Server** a opiš **passphrase** z obrazovky (6 znaků). Home Assistant si z {host} jednou stáhne klíč, pak můžeš Key Server zase vypnout.",
@@ -51,13 +63,16 @@
       "cannot_connect": "Nelze se připojit k televizi. Zkontroluj, že je zapnutá, má zapnutý Developer Mode a Host PC IP je nastavená na IP tohoto Home Assistantu.",
       "key_server": "Key Server na televizi není dostupný. Otevři na televizi aplikaci Developer Mode a zapni Key Server.",
       "invalid_passphrase": "Špatná passphrase.",
-      "cannot_connect_webos": "Televize nepřijímá SSH spojení na portu 9922. Zkontroluj, že je zapnutý Dev Mode Status."
+      "cannot_connect_webos": "Televize nepřijímá SSH spojení na portu 9922. Zkontroluj, že je zapnutý Dev Mode Status.",
+      "cannot_connect_receiver": "K receiveru se nelze připojit. Zkontroluj IP adresu a jestli je zapnutý.",
+      "not_receiver": "Na téhle adrese něco odpovídá, ale není to receiver Denon ani Marantz."
     },
     "abort": {
       "already_configured": "Tato televize už je přidaná.",
       "reauth_successful": "Klíč byl aktualizován.",
       "wrong_tv": "Tohle je jiná televize (nesedí sériové číslo).",
-      "player_configured": "Tento přehrávač už je přidaný."
+      "player_configured": "Tento přehrávač už je přidaný.",
+      "receiver_configured": "Tento receiver už je přidaný."
     }
   },
   "config_subentries": {
@@ -406,6 +421,41 @@
       },
       "last_key": {
         "name": "{app} poslední použití ovladače"
+      },
+      "input_signal": {
+        "name": "Vstupní signál",
+        "state": {
+          "off": "Vypnuto",
+          "no_signal": "Bez signálu"
+        },
+        "state_attributes": {
+          "format": {
+            "name": "Formát"
+          },
+          "channels": {
+            "name": "Kanály"
+          },
+          "sample_rate_khz": {
+            "name": "Vzorkovací frekvence (kHz)"
+          },
+          "digital_input": {
+            "name": "Digitální vstup"
+          }
+        }
+      },
+      "sound_mode": {
+        "name": "Zvukový režim",
+        "state": {
+          "off": "Vypnuto"
+        }
+      },
+      "active_speakers": {
+        "name": "Hrající reproduktory",
+        "state_attributes": {
+          "speakers": {
+            "name": "Reproduktory"
+          }
+        }
       }
     },
     "button": {
