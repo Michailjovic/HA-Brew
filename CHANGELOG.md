@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.0b14] - 2026-12-27
+
+### Added
+- **Choose the sound mode of the AV receiver** in Home Assistant: `select.<receiver>_sound_mode`. It offers the modes the receiver has for the signal that plays now, for example *Dolby Audio - DD + DSurr* or *DTS Neural:X*. HA-Brew goes to the chosen mode step by step, so with a longer list you may hear the modes in between for a moment. It still does not touch the power, the volume or the input.
+
+### Fixed
+- *Input signal* of the AV receiver showed `PCM ZERO` for silence; now it says *No signal*. After a change it no longer shows the format without channels for a second.
+
 ## [0.11.0b13] - 2026-12-27
 
 ### Added

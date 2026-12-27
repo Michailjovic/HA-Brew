@@ -8,16 +8,14 @@ from typing import Any
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .active_app import ActiveAppCoordinator
-from .const import DOMAIN
 from .coordinator import HabrewConfigEntry, HabrewCoordinator
 from .platforms import is_receiver, tv_device_info
 from .playback import PLAYBACK_STATES, Playback, PlaybackReceiver
-from .receiver import Receiver
+from .receiver import Receiver, receiver_device_info
 from .stremio import StremioWatch
 
 PARALLEL_UPDATES = 0
@@ -191,9 +189,7 @@ class ReceiverSensor(SensorEntity):
     def __init__(self, entry: HabrewConfigEntry) -> None:
         self._receiver: Receiver = entry.runtime_data
         self._attr_unique_id = f"{entry.entry_id}_{self._attr_translation_key}"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)}, name=entry.title, model=entry.data.get("model")
-        )
+        self._attr_device_info = receiver_device_info(entry)
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(self._receiver.async_add_listener(self.async_write_ha_state))
@@ -235,7 +231,7 @@ class SoundModeSensor(ReceiverSensor):
 
     @property
     def native_value(self) -> str | None:
-        return (self._receiver.lines.get("SYSMI") or None) if self._receiver.is_on else STATE_OFF
+        return self._receiver.mode if self._receiver.is_on else STATE_OFF
 
 
 class SpeakersSensor(ReceiverSensor):

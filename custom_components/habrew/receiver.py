@@ -1,10 +1,11 @@
-"""AV receiver (Denon, Marantz): which sound really arrives in it. Read only.
+"""AV receiver (Denon, Marantz): which sound really arrives in it, and the choice of the sound mode.
 
-The receiver answers questions on its control port (telnet) and reports changes by itself. HA-Brew sends only
-questions, never a command, so it cannot change the volume, the input or the sound mode.
+The receiver answers questions on its control port (telnet) and reports changes by itself. The only commands
+HA-Brew sends are "next" and "previous sound mode"; it never touches the power, the volume or the input.
 
 Meaning of the lines: SYSDA format of the signal, SYSMI sound mode, SSINFAISFSV sampling rate, SD digital input,
-OPINFINS channels in the signal and OPINFASP speakers, one digit each (0 = none, 1 = silent, 2 = present).
+OPINFINS channels in the signal and OPINFASP speakers, one digit each (0 = none, 1 = silent, 2 = present),
+OPSML sound modes offered for this signal: two digits of the position, 1 = selected, name.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from collections.abc import Callable
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.event import async_call_later
 
 from .const import DOMAIN
@@ -26,9 +28,13 @@ PORT = 23
 TIMEOUT = 5
 ASK_EVERY = 60  # seconds; also finds out that the connection is dead
 RETRY = (5, 15, 30, 60)  # seconds between attempts; a receiver in deep standby does not answer
-SETTLE = 0.4  # one change comes as several lines
+SETTLE = 1.5  # one change comes as several lines, the channels about a second after the format
 MAX_LINE = 1024
+MODE_TIMEOUT = 6  # seconds for one step to another sound mode
+MODE_ASK_EVERY = 0.4  # it reports the new mode by itself only after more than 2 seconds
+NEXT_MODE, PREVIOUS_MODE = "MSRIGHT", "MSLEFT"  # go round the offered modes; names are not accepted for all
 
+ASK_MODES = "OPSML ?"
 QUESTIONS = (
     "PW?",
     "SYSDA?",
@@ -38,14 +44,19 @@ QUESTIONS = (
     "OPINFINS ?",
     "OPINFASP ?",
     "SD?",
+    ASK_MODES,
 )
 KNOWN = ("PW", "SYSDA", "SYSMI", "SSINFAISSIG", "SSINFAISFSV", "OPINFINS", "OPINFASP", "SD")
-CODE_NO_SIGNAL = "12"
+CODES_SILENCE = ("12", "13")  # no signal, "PCM ZERO"
 
 # order of the digits, verified on a Marantz CINEMA 60 and in reports of Denon X4800H and Marantz AV 20 owners
 CHANNELS = ("FL", "FR", "C", "LFE", "SL", "SR", "SBL", "SBR", "SB", "FHL", "FHR", "FWL", "FWR", "EXT")
 HEIGHTS = {"FHL": 1, "FHR": 1, "EXT": 2}  # EXT is one digit for a pair of channels
 SPEAKERS = ("FL", "FR", "C", "SW", "SL", "SR", "SBL", "SBR")  # the order of the others is not known
+
+
+def receiver_device_info(entry: ConfigEntry) -> DeviceInfo:
+    return DeviceInfo(identifiers={(DOMAIN, entry.entry_id)}, name=entry.title, model=entry.data.get("model"))
 
 
 def layout(channels: list[str]) -> str | None:
@@ -65,6 +76,11 @@ class Receiver:
         self._entry = entry
         self.lines: dict[str, str] = {}  # the last value of every known line
         self.available = False
+        self.modes: list[str] = []  # sound modes offered for this signal, in the order of the receiver
+        self._new_modes: list[str] = []
+        self._writer: asyncio.StreamWriter | None = None
+        self._mode_changed = asyncio.Event()
+        self._mode_lock = asyncio.Lock()
         self._listeners: list[CALLBACK_TYPE] = []
         self._settle: CALLBACK_TYPE | None = None
 
@@ -84,12 +100,12 @@ class Receiver:
         """None = not known yet."""
         if "OPINFINS" not in self.lines and "SYSDA" not in self.lines:
             return None
-        return self.lines.get("SSINFAISSIG") != CODE_NO_SIGNAL and (bool(self.channels) or self.format is not None)
+        return self.lines.get("SSINFAISSIG") not in CODES_SILENCE and (bool(self.channels) or self.format is not None)
 
     @property
     def format(self) -> str | None:
         name = self.lines.get("SYSDA")
-        return name if name and name != "Unknown" else None
+        return name if name and name not in ("Unknown", "PCM ZERO") else None
 
     @property
     def signal(self) -> str | None:
@@ -141,20 +157,26 @@ class Receiver:
         while True:
             try:
                 async with connection(self._entry.data[CONF_HOST]) as (reader, writer):
+                    self._writer = writer
                     async for line in answers(reader, writer):
                         attempt = 0
                         self._take(line)
             except (OSError, TimeoutError, ValueError, asyncio.IncompleteReadError) as err:
                 _LOGGER.debug("Receiver %s: %s", self._entry.title, err or type(err).__name__)
+            self._writer = None
             if self.available:
                 self.available = False
                 self.lines.clear()
+                self.modes = []
                 self._tell()
             await asyncio.sleep(RETRY[min(attempt, len(RETRY) - 1)])
             attempt += 1
 
     @callback
     def _take(self, line: str) -> None:
+        if line.strip().startswith("OPSML "):
+            self._take_mode(line.strip().removeprefix("OPSML "))
+            return
         if (parsed := parse(line)) is None:
             return
         key, value = parsed
@@ -162,6 +184,28 @@ class Receiver:
             return
         self.lines[key] = value
         self.available = True
+        if key == "SYSMI":
+            self._mode_changed.set()
+        elif key in ("SYSDA", "OPINFINS") and self._writer is not None:
+            self._writer.write(f"{ASK_MODES}\r".encode())  # another signal, other modes
+        self._tell_soon()
+
+    @callback
+    def _take_mode(self, text: str) -> None:
+        """One line of the list; the last one is END."""
+        if text != "END":
+            if text.startswith("01"):
+                self._new_modes = []  # a new list; the end of the previous one was lost
+            if text[:3].isdecimal() and (name := text[3:].strip()):
+                self._new_modes.append(name)
+            return
+        modes, self._new_modes = list(dict.fromkeys(self._new_modes)), []
+        if modes != self.modes:
+            self.modes = modes
+            self._tell_soon()
+
+    @callback
+    def _tell_soon(self) -> None:
         if self._settle is None:
             self._settle = async_call_later(self._hass, SETTLE, self._settled)
 
@@ -174,6 +218,41 @@ class Receiver:
     def _tell(self) -> None:
         for listener in list(self._listeners):
             listener()
+
+    # ------------------------------------------------------------------ sound mode
+
+    @property
+    def mode(self) -> str | None:
+        return self.lines.get("SYSMI") or None
+
+    async def async_select_mode(self, name: str) -> bool:
+        """Go to the mode step by step, the shorter way round. False = the receiver did not get there."""
+        async with self._mode_lock:
+            for _ in range(len(self.modes)):
+                if self.mode == name:
+                    break
+                if self._writer is None or name not in self.modes or self.mode not in self.modes:
+                    return False
+                ahead = (self.modes.index(name) - self.modes.index(self.mode)) % len(self.modes)
+                command = NEXT_MODE if ahead <= len(self.modes) / 2 else PREVIOUS_MODE
+                self._mode_changed.clear()
+                self._writer.write(f"{command}\r".encode())
+                if not await self._async_mode_changed():
+                    return False
+            self._tell()
+            return self.mode == name
+
+    async def _async_mode_changed(self) -> bool:
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(MODE_TIMEOUT):
+                while self._writer is not None:
+                    with contextlib.suppress(TimeoutError):
+                        async with asyncio.timeout(MODE_ASK_EVERY):
+                            await self._mode_changed.wait()
+                            return True
+                    if self._writer is not None:
+                        self._writer.write(b"SYSMI?\r")
+        return False
 
 
 def parse(line: str) -> tuple[str, str] | None:

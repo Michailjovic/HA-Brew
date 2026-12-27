@@ -49,7 +49,7 @@ PLATFORMS: list[Platform] = [
     Platform.MEDIA_PLAYER,
 ]
 PLAYER_PLATFORMS: list[Platform] = [Platform.IMAGE]
-RECEIVER_PLATFORMS: list[Platform] = [Platform.SENSOR]
+RECEIVER_PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.SELECT]
 # unique_id suffixes of TV-level entities (everything else is an app subentry id)
 TV_ENTITY_SUFFIXES = {"devmode_remaining", "devmode_extend", "active_app"}
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)

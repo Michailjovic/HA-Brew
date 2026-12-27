@@ -7,7 +7,7 @@
         "menu_options": {
           "tv": "Televize (Samsung, LG)",
           "player": "Projektor nebo jiný přehrávač (jen obrázek)",
-          "receiver": "AV receiver Denon nebo Marantz (jen informace o zvuku)"
+          "receiver": "AV receiver Denon nebo Marantz (informace o zvuku a režim)"
         }
       },
       "tv": {
@@ -35,7 +35,7 @@
       },
       "receiver": {
         "title": "AV receiver Denon nebo Marantz",
-        "description": "HA-Brew ukazuje formát a kanály příchozího signálu, zvukový režim a počet hrajících reproduktorů. Jen čte, nikdy nemění hlasitost, vstup ani zvukový režim.",
+        "description": "HA-Brew ukazuje formát a kanály příchozího signálu a počet hrajících reproduktorů a umožní vybrat zvukový režim. Zapnutí, hlasitosti ani vstupu se nikdy nedotkne.",
         "data": {
           "host": "IP adresa receiveru",
           "name": "Název (nepovinné)"
@@ -306,6 +306,9 @@
     },
     "no_controls": {
       "message": "Nuvio teď příkazy nepřijímá. Musí v něm něco hrát a po aktualizaci HA-Brew na 0.11.0b11 nebo novější je potřeba ho znovu nainstalovat."
+    },
+    "sound_mode_failed": {
+      "message": "Receiver nepřepnul na „{mode}“. Některé režimy jde vybrat, jen když něco hraje."
     }
   },
   "options": {
@@ -477,6 +480,9 @@
         "state": {
           "none": "Žádná"
         }
+      },
+      "sound_mode": {
+        "name": "Zvukový režim"
       }
     },
     "switch": {

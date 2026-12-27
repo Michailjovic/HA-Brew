@@ -257,7 +257,7 @@ TVs and projectors often turn surround sound of their own apps into stereo, and 
 1. **Settings → Devices & services → Add integration → HA-Brew → AV receiver Denon or Marantz**.
 2. Enter the IP address of the receiver (it must be on) → **Submit**.
 
-You get the sensors **Input signal** (`PCM 2.0`, `DTS-HD MA 7.1`, ...), **Sound mode** and **Active speakers**. HA-Brew only reads; it does not control the receiver.
+You get the sensors **Input signal** (`PCM 2.0`, `DTS-HD MA 7.1`, ...), **Sound mode** and **Active speakers**. **Sound mode** is also a list to choose from, with the modes the receiver offers for the signal that plays now. HA-Brew controls nothing else on the receiver.
 
 ### More LG repositories
 

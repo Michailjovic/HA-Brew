@@ -7,7 +7,7 @@
         "menu_options": {
           "tv": "TV (Samsung, LG)",
           "player": "Projector or another player (picture only)",
-          "receiver": "AV receiver Denon or Marantz (sound info only)"
+          "receiver": "AV receiver Denon or Marantz (sound info and mode)"
         }
       },
       "tv": {
@@ -35,7 +35,7 @@
       },
       "receiver": {
         "title": "AV receiver Denon or Marantz",
-        "description": "HA-Brew shows the format and channels of the incoming signal, the sound mode and the number of playing speakers. It only reads; it never changes the volume, the input or the sound mode.",
+        "description": "HA-Brew shows the format and channels of the incoming signal and the number of playing speakers, and lets you choose the sound mode. It never touches the power, the volume or the input.",
         "data": {
           "host": "IP address of the receiver",
           "name": "Name (optional)"
@@ -306,6 +306,9 @@
     },
     "no_controls": {
       "message": "Nuvio does not take commands now. Something has to play in it, and it has to be installed again after the update of HA-Brew to 0.11.0b11 or newer."
+    },
+    "sound_mode_failed": {
+      "message": "The receiver did not switch to \"{mode}\". Some modes can be chosen only while something plays."
     }
   },
   "options": {
@@ -477,6 +480,9 @@
         "state": {
           "none": "None"
         }
+      },
+      "sound_mode": {
+        "name": "Sound mode"
       }
     },
     "switch": {

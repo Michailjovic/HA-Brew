@@ -9,6 +9,7 @@ import pytest
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.habrew import receiver
@@ -17,6 +18,8 @@ from custom_components.habrew.diagnostics import async_get_config_entry_diagnost
 
 SIGNAL = "sensor.cinema_60_input_signal"
 MODE = "sensor.cinema_60_sound_mode"
+SELECT = "select.cinema_60_sound_mode"
+MODES = ["Stereo", "Dolby Audio - Dolby Digital", "Dolby Audio - DD + DSurr", "DTS Neural:X", "Multi Ch Stereo"]
 SPEAKERS = "sensor.cinema_60_active_speakers"
 
 # answers of a real Marantz CINEMA 60 while a projector sent stereo over eARC (serial number replaced)
@@ -39,6 +42,10 @@ class MockReceiver:
     def __init__(self) -> None:
         self.answers = dict(STEREO)
         self.asked: list[str] = []
+        self.modes = list(MODES)
+        self.mode = "DTS Neural:X"
+        self.obeys = True
+        self.reports = True  # tells about a new sound mode by itself
         self.writers: list[asyncio.StreamWriter] = []
         self.port = 0
         self._server: asyncio.base_events.Server | None = None
@@ -59,7 +66,17 @@ class MockReceiver:
             while True:
                 question = (await reader.readuntil(b"\r")).decode().strip()
                 self.asked.append(question)
-                if answer := self.answers.get(question):
+                if question in ("MSRIGHT", "MSLEFT") and self.obeys:
+                    step = 1 if question == "MSRIGHT" else -1
+                    self.mode = self.modes[(self.modes.index(self.mode) + step) % len(self.modes)]
+                    if self.reports:
+                        self.push(f"SYSMI {self.mode}")
+                elif question == "SYSMI?" and self.answers:
+                    self.push(f"SYSMI {self.mode}")
+                elif question == "OPSML ?" and self.answers:
+                    lines = [f"OPSML {i:02}{int(m == self.mode)}{m}" for i, m in enumerate(self.modes, 1)]
+                    self.push(*lines, "OPSML END")
+                elif answer := self.answers.get(question):
                     writer.write(f"{answer}\r".encode())
         except (asyncio.IncompleteReadError, ConnectionError):
             writer.close()
@@ -141,9 +158,15 @@ async def test_sensors(hass: HomeAssistant, device: MockReceiver, entry: MockCon
     await until(hass, SIGNAL, "no_signal")
     assert hass.states.get(SIGNAL).attributes["sample_rate_khz"] is None
 
+    device.push("SSINFAISSIG 02", "SYSDA PCM", "OPINFINS 22111111111111000000")
+    await until(hass, SIGNAL, "PCM 2.0")
+    device.push("SSINFAISSIG 13", "SYSDA PCM ZERO")  # silence
+    await until(hass, SIGNAL, "no_signal")
+
     device.push("PWSTANDBY")
     await until(hass, SIGNAL, "off")
     assert hass.states.get(SPEAKERS).state == "0" and hass.states.get(MODE).state == "off"
+    assert hass.states.get(SELECT).state == "unavailable"
 
     # HA-Brew only asks
     assert device.asked and all(question.endswith("?") for question in device.asked)
@@ -153,6 +176,37 @@ async def test_sensors(hass: HomeAssistant, device: MockReceiver, entry: MockCon
     assert (await ws.receive_json())["result"]["tvs"] == []
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
     assert diagnostics["receiver"]["lines"]["PW"] == "STANDBY"
+
+
+async def test_sound_mode(hass: HomeAssistant, device: MockReceiver, entry: MockConfigEntry) -> None:
+    async def choose(mode: str) -> list[str]:
+        device.asked.clear()
+        await hass.services.async_call("select", "select_option", {"entity_id": SELECT, "option": mode}, blocking=True)
+        return [command for command in device.asked if not command.endswith("?")]
+
+    await until(hass, SELECT, "DTS Neural:X")
+    assert hass.states.get(SELECT).attributes["options"] == MODES
+    # the shorter way round; only these two commands are ever sent
+    assert await choose("Stereo") == ["MSRIGHT", "MSRIGHT"] and device.mode == "Stereo"
+    assert hass.states.get(SELECT).state == "Stereo" and hass.states.get(MODE).state == "Stereo"
+    assert await choose("Multi Ch Stereo") == ["MSLEFT"] and device.mode == "Multi Ch Stereo"
+    assert await choose("Multi Ch Stereo") == []
+    device.reports = False  # the real one does so too late
+    assert await choose("DTS Neural:X") == ["MSLEFT"] and hass.states.get(SELECT).state == "DTS Neural:X"
+    device.reports = True
+
+    # another signal has other modes
+    device.modes, device.mode = ["Stereo", "DTS-HD MSTR"], "DTS-HD MSTR"
+    device.push("SYSDA DTS-HD MA", "OPINFINS 22222222111111000000", "SYSMI DTS-HD MSTR")
+    await until(hass, SELECT, "DTS-HD MSTR")
+    assert hass.states.get(SELECT).attributes["options"] == ["Stereo", "DTS-HD MSTR"]
+    with pytest.raises(ServiceValidationError):
+        await choose("DTS Neural:X")
+
+    device.obeys = False
+    with patch.object(receiver, "MODE_TIMEOUT", 0.1), pytest.raises(HomeAssistantError, match="did not switch"):
+        await choose("Stereo")
+    assert hass.states.get(SELECT).state == "DTS-HD MSTR"
 
 
 async def test_connection_lost(hass: HomeAssistant, device: MockReceiver, entry: MockConfigEntry) -> None:
