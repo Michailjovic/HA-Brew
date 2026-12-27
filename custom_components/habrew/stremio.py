@@ -4,8 +4,8 @@ Stremio comes from the TV's store, so nothing can be added to it. But it writes 
 library of the account: when a film starts, every 3 minutes and when it is left. The TV says whether something
 plays: on Samsung the video decoder (HA-Brew Messages), on LG the webOS integration of Home Assistant.
 
-Several TVs may use the same account. A TV takes the film that was written after playing started there, and no
-TV takes the film of another one.
+Several TVs may use the same account. A TV takes the film that was written after playing started there and keeps
+it until playing ends, whatever else is written meanwhile. No TV takes the film of another one.
 """
 
 from __future__ import annotations
@@ -54,7 +54,10 @@ INTERVAL = timedelta(seconds=4)  # how often the TV is asked
 CACHE = 3.0  # seconds; TVs that ask at the same time share an answer
 SLACK = timedelta(seconds=20)  # playing is noticed late, and the clock of the TV may be a little off
 WRITES = timedelta(seconds=240)  # Stremio writes every 180 s while it plays
-GAP = 20.0  # seconds without a picture that still belong to the film (loading, seeking)
+SILENCE = timedelta(seconds=300)  # playing for so long without being written: it is not this film
+LEFT = timedelta(seconds=30)  # Stremio writes a film once more when it is left
+LOADING = 8.0  # seconds without a picture before it counts as the menu
+GAP = 20.0  # seconds without a picture after which it is something new
 SILENT = 60.0  # seconds without an answer before the TV counts as off
 ASK_NEW, ASK_LATER, ASK_KNOWN = 4.0, 15.0, 30.0  # seconds between looks into the account
 NEW_FOR = 60.0
@@ -114,6 +117,7 @@ class StremioAccount:
         self.hass = hass
         self.finder = ArtworkFinder(hass)
         self.watches: list[StremioWatch] = []
+        self.left: dict[str, tuple[StremioWatch, datetime]] = {}  # films a TV has stopped playing, until when
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{DOMAIN}.stremio", private=True)
         self._key: str | None = None
         self._listeners: list[CALLBACK_TYPE] = []
@@ -255,9 +259,13 @@ class _Session:
     began: float
     active: float  # last time a picture was seen
     item: LibraryItem | None = None
+    detail: str | None = None
+    artwork: Artwork | None = None
     written: datetime | None = None  # when the account got ``item``
     alive: datetime | None = None  # last time ``item`` was written or could not be, because of a pause
     asked: float = float("-inf")
+    blank: bool = False  # no picture at the last look
+    resumed: datetime | None = None  # there was none for a moment: another film may have started then
 
 
 class StremioWatch:
@@ -372,12 +380,19 @@ class StremioWatch:
         if seen == IDLE:
             if session is None or now - session.active > GAP:
                 self._show(IDLE)
+            else:
+                session.blank = True
+                if now - session.active > LOADING:
+                    self._clear(IDLE)
             return None
         if session is None:
             # after a restart of Home Assistant the film was written up to 3 minutes ago
             session = _Session(dt_util.utcnow() - (WRITES if first and seen != OPEN else SLACK), now, now)
             self.session = session
         session.active = now
+        if session.blank:
+            session.blank, session.resumed = False, dt_util.utcnow()
+            self._fill(session)
         if seen == PAUSED:
             session.alive = dt_util.utcnow()
         wait = ASK_KNOWN if session.item else ASK_NEW if now - session.began < NEW_FOR else ASK_LATER
@@ -397,9 +412,25 @@ class StremioWatch:
 
     @callback
     def _show(self, state: str) -> None:
+        if self.session and self.session.item:
+            self.account.left[self.session.item.id] = (self, dt_util.utcnow() + LEFT)
         self.session = None
+        self._clear(state)
+
+    @callback
+    def _clear(self, state: str) -> None:
         app = self.app
         app.state, app.title, app.detail, app.poster, app.artwork = state, None, None, None, None
+
+    @callback
+    def _fill(self, session: _Session) -> None:
+        app, item = self.app, session.item
+        if item is not None:
+            app.title, app.detail, app.poster, app.artwork = item.name, session.detail, item.poster, session.artwork
+
+    def _left_elsewhere(self, item_id: str, written: datetime) -> bool:
+        watch, until = self.account.left.get(item_id, (self, written))
+        return watch is not self and written <= until
 
     def _choose(self, changes: dict[str, datetime], session: _Session) -> str | None:
         """The film this TV plays, None = not written yet."""
@@ -410,16 +441,21 @@ class StremioWatch:
             for item_id, written in changes.items()
             if written >= session.since
             and item_id not in taken
+            and not self._left_elsewhere(item_id, written)
             # two TVs wait for their film: it belongs to the one that started just before it was written
             and not any(s.item is None and session.since < s.since <= written for s in others)
         ]
         if session.item is None:
             return max(fresh)[1] if fresh else None
         current = session.item.id
-        newest = max(fresh)[1] if fresh else current
-        if newest != current and others and session.alive and dt_util.utcnow() - session.alive < WRITES:
-            return current  # it is still being written, the newer one plays elsewhere
-        return newest
+        written, newest = max(fresh) if fresh else (session.since, current)
+        # noticed late, so another film may have been written a little earlier; the old one was, when it was left
+        if session.resumed and written >= session.resumed - (INTERVAL * 2 if newest != current else timedelta()):
+            session.resumed = None  # what plays since then has been written
+            return newest
+        if session.alive and dt_util.utcnow() - session.alive > SILENCE:
+            return newest
+        return current
 
     async def _async_find(self, session: _Session) -> None:
         changes = await self.account.async_changes()
@@ -439,9 +475,9 @@ class StremioWatch:
         finder = self.account.finder
         detail = await finder.async_detail(item.kind, item.imdb_id, item.season, item.episode)
         artwork: Artwork | None = await finder.async_find(item.name, detail, item.poster, item.imdb_id)
+        session.detail, session.artwork = detail, artwork
         if self.session is session:
-            app = self.app
-            app.title, app.detail, app.poster, app.artwork = item.name, detail, item.poster, artwork
+            self._fill(session)
 
 
 def webos_entity(hass: HomeAssistant, coordinator: HabrewCoordinator) -> str | None:

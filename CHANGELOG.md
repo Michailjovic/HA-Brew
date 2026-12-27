@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.0b10] - 2026-12-27
+
+### Fixed
+- **Stremio on two TVs with one account:** when a film was left on one TV, the other one, still playing, showed that film for up to 3 minutes. A TV now keeps its film from the start of playing until it ends; pausing does not end it. A phone or computer with the same account does not change it either.
+- After leaving a film for Stremio's menu the sensor changes to *idle* after 8 seconds instead of 20.
+
+Tried on a Samsung M70 (Tizen 9) and an LG G5: playing and what plays are recognized on both. On the LG, Nuvio reports playback as well.
+
 ## [0.11.0b9] - 2026-12-27
 
 Samsung: after updating HA-Brew, update the app *HA-Brew Messages* on the TV as well (1.2.4).

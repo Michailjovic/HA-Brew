@@ -145,7 +145,7 @@ async def test_film(hass: HomeAssistant, account, server: FakeStremio, freezer: 
     await run(400, tv)
     assert tv.shows == ("paused", "Demolition Man", "1993")
     tv.seen = "idle"  # seeking, loading
-    await run(12, tv)
+    await run(8, tv)
     assert tv.shows[0] == "paused"
     tv.seen = "playing"
     await run(4, tv)
@@ -169,10 +169,33 @@ async def test_film(hass: HomeAssistant, account, server: FakeStremio, freezer: 
     server.write(SERIES, f"{SERIES}:1:3")
     await run(40, tv)
     assert tv.shows == ("playing", "Breaking Bad", "S1:E3")
-    # another film without a visible gap
+    # something else is written, for example by a phone: the TV keeps its film
+    server.write(OTHER)
+    await run(170, tv)
+    assert tv.shows[1] == "Breaking Bad"
+    server.write(SERIES, f"{SERIES}:1:3")
+    server.write(OTHER)
+    await run(170, tv)
+    assert tv.shows[1] == "Breaking Bad"
+    # another film after a short look at the menu
+    tv.seen = "idle"
+    await run(8, tv)
+    assert tv.shows[:2] == ("playing", "Breaking Bad")
+    await run(4, tv)
+    assert tv.shows == ("idle", None, None)
+    server.write(SERIES, f"{SERIES}:1:3")  # left
+    await run(4, tv)
+    tv.seen = "playing"
+    await run(20, tv)
+    assert tv.shows[1] == "Breaking Bad"  # it may have been loading only
     server.write(FILM)
     await run(40, tv)
-    assert tv.shows[1] == "Demolition Man"
+    assert tv.shows[:2] == ("playing", "Demolition Man")
+    # another film without a gap: noticed because the old one is not written any more
+    for _ in range(3):
+        server.write(OTHER)
+        await run(180, tv)
+    assert tv.shows[1] == "Shawshank"
 
 
 async def test_two_tvs(hass: HomeAssistant, account, server: FakeStremio, freezer: FrozenDateTimeFactory) -> None:
@@ -197,12 +220,48 @@ async def test_two_tvs(hass: HomeAssistant, account, server: FakeStremio, freeze
         await run(88, two, one)
         assert (one.shows[1], two.shows[1]) == ("Breaking Bad", "Demolition Man")
     # the first TV changes the film, the second one keeps its own
+    one.seen = "idle"
+    server.write(SERIES, f"{SERIES}:1:2")
+    await run(40, two, one)
+    one.seen = "playing"
+    await run(4, two, one)
     server.write(OTHER)
-    server.write(FILM)
-    await run(120, two, one)
-    server.write(FILM)
-    await run(180, two, one)
+    await run(40, two, one)
     assert (one.shows[1], two.shows[1]) == ("Shawshank", "Demolition Man")
+
+
+async def test_other_tv_stops(
+    hass: HomeAssistant, account, server: FakeStremio, freezer: FrozenDateTimeFactory
+) -> None:
+    """What happened on two real TVs: a film is left in the bedroom while the living room plays."""
+    living, bedroom = Tv(hass, freezer), Tv(hass, freezer)
+    await run(4, living, bedroom)
+    server.write(FILM)
+    living.seen = "playing"
+    await run(200, living, bedroom)
+    server.write(FILM)
+    await run(60, living, bedroom)
+    bedroom.seen = "open"
+    await run(4, living, bedroom)
+    server.write(OTHER)
+    bedroom.seen = "playing"
+    await run(8, living, bedroom)
+    assert (living.shows[1], bedroom.shows[1]) == ("Demolition Man", "Shawshank")
+    server.write(OTHER)
+    bedroom.seen = "off"
+    for _ in range(3):
+        await run(120, living, bedroom)
+        assert (living.shows[1], bedroom.shows[0]) == ("Demolition Man", "off")
+        server.write(FILM)
+    # and a film that starts right after one was left elsewhere does not take it
+    living.seen = "off"
+    await run(4, living, bedroom)
+    bedroom.seen = "playing"
+    await run(20, living, bedroom)
+    assert bedroom.shows == ("playing", None, None)
+    server.write(SERIES, f"{SERIES}:1:2")
+    await run(20, living, bedroom)
+    assert bedroom.shows[1] == "Breaking Bad"
 
 
 async def test_after_restart_and_unknown_player(
