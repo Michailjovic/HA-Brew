@@ -176,6 +176,7 @@ LG ends the Developer Mode session after 1000 hours, and the TV then **removes e
 - Removing an app (🗑) offers **Only stop managing** (the app stays on the TV) or **Uninstall from TV**.
 - Each app has a button `button.<tv>_launch_<app>` that starts it on the TV, handy in automations (e.g. "start the launcher when the TV turns on"). It wakes the TV first if a wake-up method is set.
 - Samsung TVs have `sensor.<tv>_active_app`: the name of the HA-Brew app on screen, **Other app** (Samsung Home, Netflix, HDMI …) or **Off** when the TV does not answer. On newer TVs (seen on Tizen 9) only apps that report playback are recognized. The attribute `running` lists HA-Brew apps running in the background. On LG the built-in LG webOS integration already shows the current app (media player source).
+- `media_player.<tv>` shows what Nuvio or Stremio plays with its position. Nuvio also takes pause, play and another time (click the progress bar of a media card).
 - Stremio: below your TVs press **Connect Stremio** and confirm the code on Stremio's page. Adds `sensor.<tv>_stremio_playback` and `image.<tv>_stremio_picture` to every TV. A Samsung needs HA-Brew Messages, an LG needs Home Assistant's LG webOS TV integration.
 - Nuvio can report playback (Samsung and LG): pencil icon → **Report playback to Home Assistant**, save, install Nuvio again. Adds `sensor.<tv>_nuvio_tv_playback`, `sensor.<tv>_nuvio_tv_last_remote_use` and `image.<tv>_nuvio_tv_picture` (wide picture of the film).
 

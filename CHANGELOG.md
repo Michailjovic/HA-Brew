@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.0b11] - 2026-12-27
+
+Install Nuvio again on every TV where it reports playback (the round arrow next to the app), so that it gets the new script. Without it there is no position and no control.
+
+### Added
+- **A media player for every TV** with playback reporting or Stremio, for example `media_player.samsung_tv`: title, episode, wide picture, **position and length**. Home Assistant's media cards show the progress bar by themselves.
+- **Go to another time from Home Assistant, pause and play** in Nuvio (Samsung and LG): click the progress bar or use `media_player.media_seek`, `media_pause` and `media_play`. While something plays, the script in Nuvio keeps a request to Home Assistant open and gets the command at once. Not tried on a real TV yet.
+- Stremio shows its position too. It comes from your account: Stremio writes it after the start, at a pause and every 3 minutes, Home Assistant counts in between. After a jump with the remote it can be wrong until the next writing. Stremio does not take commands.
+
+The sensors and pictures stay as they are.
+
 ## [0.11.0b10] - 2026-12-27
 
 ### Fixed

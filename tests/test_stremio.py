@@ -41,6 +41,7 @@ class FakeStremio:
     def __init__(self, mock: AiohttpClientMocker) -> None:
         self.written: dict[str, datetime] = {}
         self.videos: dict[str, str] = {}
+        self.places: dict[str, int] = {}
         self.confirmed = self.signed_out = False
         self.asked: list[str] = []
         mock.get(f"{LINK}create", json={"result": {"success": True, "code": "AB12", "link": "https://l.example/AB12"}})
@@ -53,7 +54,8 @@ class FakeStremio:
         for item_id in NAMES:
             mock.get(BACKDROP.format(imdb_id=item_id))
 
-    def write(self, item_id: str, video: str | None = None) -> None:
+    def write(self, item_id: str, video: str | None = None, place: int = 0) -> None:
+        self.places[item_id] = place
         self.written[item_id] = dt_util.utcnow()
         self.videos[item_id] = video or item_id
 
@@ -80,7 +82,11 @@ class FakeStremio:
     def item(self, item_id: str) -> dict:
         kind, name = NAMES[item_id]
         poster = f"https://images.metahub.space/poster/small/{item_id}/img"
-        state = {"video_id": self.videos.get(item_id), "timeOffset": 1}
+        state = {
+            "video_id": self.videos.get(item_id),
+            "timeOffset": self.places.get(item_id, 0) * 1000,
+            "duration": 7_323_000,
+        }
         return {"_id": item_id, "type": kind, "name": name, "poster": poster, "state": state}
 
 
@@ -287,6 +293,39 @@ async def test_after_restart_and_unknown_player(
     assert tv.shows == ("idle", None, None)
 
 
+async def test_position(hass: HomeAssistant, account, server: FakeStremio, freezer: FrozenDateTimeFactory) -> None:
+    tv = Tv(hass, freezer)
+
+    def place() -> float:
+        return tv.watch.app.place(dt_util.utcnow())
+
+    await run(4, tv)
+    server.write(FILM, place=600)
+    tv.seen = "playing"
+    await run(8, tv)
+    assert tv.watch.app.duration == 7323 and 607 <= place() <= 609
+    await run(100, tv)
+    assert 707 <= place() <= 709  # nothing was written meanwhile
+    server.write(FILM, place=708)
+    anchor = tv.watch.app.position_at
+    await run(40, tv)
+    assert tv.watch.app.position_at == anchor and 747 <= place() <= 749  # still right, no new state
+    freezer.tick(2)
+    server.write(FILM, place=750)  # paused, Stremio writes it at once
+    tv.seen = "paused"
+    await run(200, tv)
+    assert place() == 750
+    tv.seen = "playing"  # the end of the pause is not written
+    await run(40, tv)
+    assert 785 <= place() <= 791
+    server.write(FILM, place=3000)  # somebody jumped with the remote
+    await run(40, tv)
+    assert 3038 <= place() <= 3041
+    tv.seen = "off"
+    await run(4, tv)
+    assert place() is None
+
+
 async def test_signed_out(
     hass: HomeAssistant, hass_storage, account, server: FakeStremio, freezer: FrozenDateTimeFactory
 ) -> None:
@@ -419,6 +458,14 @@ async def test_lg_end_to_end(
         )
         assert shown.attributes["backdrop"] == BACKDROP.format(imdb_id=FILM)
         assert hass.states.get(picture).state != "unknown"
+        tv = hass.states.get("media_player.lg")
+        assert (tv.state, tv.attributes["media_title"], tv.attributes["media_duration"]) == (
+            "playing",
+            "Demolition Man",
+            7323,
+        )
+        assert tv.attributes["app_name"] == "Stremio" and tv.attributes["supported_features"] == 0
+        assert "/api/media_player_proxy/media_player.lg" in tv.attributes["entity_picture"]
 
         assert await ask("stremio/disconnect") == {"connected": False}
         assert "logout" in server.asked

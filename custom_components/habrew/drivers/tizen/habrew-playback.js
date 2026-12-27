@@ -1,9 +1,11 @@
 /*
  * HA-Brew playback reporting. Added to the package when it is installed; the app itself is not changed.
  *
- * Reads what the app announces through navigator.mediaSession (playing / paused / title / poster) and notices
- * remote control keys, and sends both to Home Assistant. Only the time of a key press is sent, never
- * which key it was. ES5, no dependencies; every error is swallowed so it can never break the app.
+ * Reads what the app announces through navigator.mediaSession (playing / paused / title / poster / position) and
+ * notices remote control keys, and sends both to Home Assistant. Only the time of a key press is sent, never
+ * which key it was. While something plays it also waits for play, pause and "go to this time" from Home
+ * Assistant and hands them to the app the way media keys do. ES5, no dependencies; every error is swallowed so
+ * it can never break the app.
  */
 (function (window, document) {
   "use strict";
@@ -14,6 +16,10 @@
   var KEY_EVERY = 20000; // report key presses at most this often
   var RETRY = 10000; // wait after a failed report
   var TIMEOUT = 8000;
+  var WAIT_TIMEOUT = 40000; // Home Assistant answers after 25 s at the latest
+  var WAIT_EVERY = 1000;
+  var DRIFT = 3; // seconds the position may be off before it is reported at once
+  var HOLD = 10000; // after a jump the player still says the old position for a while
 
   var nav = window.navigator;
   var sent = null; // last report Home Assistant confirmed
@@ -22,6 +28,12 @@
   var keySentAt = 0;
   var failedAt = 0;
   var busy = null; // report on its way
+  var handlers = {}; // what the app does on play, pause, seekto …
+  var place = null; // {position, duration, at}: where the film is, in seconds
+  var jump = null; // {position, until}: Home Assistant sent it there
+  var waiting = null; // request that waits for a command
+  var waitedAt = 0;
+  var waitFailedAt = 0;
 
   function now() {
     return new Date().getTime();
@@ -49,21 +61,83 @@
     return /^https:/i.test(src) && src.length <= 500 ? src : "";
   }
 
+  function setPlace(position, duration) {
+    position = Number(position);
+    duration = Number(duration);
+    if (!(duration > 0) || !isFinite(duration) || !(position >= 0)) return;
+    if (jump) {
+      if (now() < jump.until && Math.abs(position - jump.position) > 5) return;
+      jump = null;
+    }
+    place = { position: position, duration: duration, at: now() };
+  }
+
+  // The app keeps working with the real session; this only listens.
+  function listen(session) {
+    var bind = session.setActionHandler;
+    var move = session.setPositionState;
+    session.setActionHandler = function (action, handler) {
+      handlers[action] = handler;
+      return bind.apply(session, arguments);
+    };
+    session.setPositionState = function (state) {
+      if (state) setPlace(state.position, state.duration);
+      return typeof move === "function" ? move.apply(session, arguments) : undefined;
+    };
+  }
+
+  // Samsung's own player: the app asks it for the position every second, but does not announce it.
+  function listenToAvplay() {
+    var avplay = window.webapis && window.webapis.avplay;
+    if (!avplay || avplay.habrew) return;
+    var time = avplay.getCurrentTime;
+    var length = avplay.getDuration;
+    var duration = 0;
+    if (typeof time !== "function" || typeof length !== "function") return;
+    avplay.habrew = true;
+    avplay.getDuration = function () {
+      duration = length.apply(avplay, arguments);
+      return duration;
+    };
+    avplay.getCurrentTime = function () {
+      var value = time.apply(avplay, arguments);
+      setPlace(value / 1000, duration / 1000);
+      return value;
+    };
+  }
+
+  function position(playing) {
+    if (!place) return null;
+    var since = playing ? Math.min(now() - place.at, 2000) / 1000 : 0; // it stands still while loading
+    return Math.round(Math.min(place.position + since, place.duration) * 10) / 10;
+  }
+
   function read() {
     var session = nav.mediaSession || {};
     var state = session.playbackState;
     var active = state === "playing" || state === "paused";
     var meta = (active && session.metadata) || {};
+    if (!active) place = jump = null;
     return {
       state: active ? state : "idle",
       title: String(meta.title || "").slice(0, 200),
       detail: String(meta.artist || "").slice(0, 200),
-      poster: poster(meta.artwork)
+      poster: poster(meta.artwork),
+      position: position(state === "playing"),
+      duration: place ? Math.round(place.duration) : null,
+      at: now()
     };
   }
 
   function same(a, b) {
-    return a && b && a.state === b.state && a.title === b.title && a.detail === b.detail && a.poster === b.poster;
+    return a && b && a.state === b.state && a.title === b.title && a.detail === b.detail && a.poster === b.poster && a.duration === b.duration;
+  }
+
+  // The position went on by itself since the last report, unless somebody jumped or the film is loading.
+  function moved(report) {
+    if (!sent || report.position === null || sent.position === null) return false;
+    var passed = report.state === "playing" ? (report.at - sent.at) / 1000 : 0;
+    return Math.abs(report.position - sent.position - passed) > DRIFT;
   }
 
   function keyAge() {
@@ -73,6 +147,10 @@
   function send(report) {
     var key = keyAt;
     var body = { state: report.state, title: report.title, detail: report.detail, poster: report.poster };
+    if (report.position !== null) {
+      body.position = report.position;
+      body.duration = report.duration;
+    }
     if (key) body.key_age = keyAge();
     var xhr = new window.XMLHttpRequest();
     busy = xhr;
@@ -100,13 +178,65 @@
     xhr.send(JSON.stringify(body));
   }
 
+  // Home Assistant answers this request as soon as it has a command, or with nothing after a while.
+  function wait() {
+    if (waiting || typeof handlers.seekto !== "function" || !sent || sent.state === "idle") return;
+    if (now() - waitedAt < WAIT_EVERY || (waitFailedAt && now() - waitFailedAt < RETRY)) return;
+    var xhr = new window.XMLHttpRequest();
+    waiting = xhr;
+    waitedAt = now();
+    xhr.open("POST", URL, true);
+    xhr.timeout = WAIT_TIMEOUT;
+    xhr.setRequestHeader("Content-Type", "text/plain");
+    xhr.onload = function () {
+      waiting = null;
+      waitFailedAt = xhr.status === 200 ? 0 : now();
+      try {
+        var command = JSON.parse(xhr.responseText || "{}");
+        if (xhr.status === 200 && command && command.command) {
+          waitedAt = 0;
+          perform(command);
+        }
+      } catch (error) {}
+    };
+    xhr.onerror = xhr.ontimeout = xhr.onabort = function () {
+      waiting = null;
+      waitFailedAt = now();
+    };
+    xhr.send(JSON.stringify({ wait: true }));
+  }
+
+  function perform(command) {
+    var action = { play: "play", pause: "pause", seek: "seekto" }[command.command];
+    var handler = action && handlers[action];
+    if (typeof handler !== "function") return;
+    if (action === "seekto") {
+      var target = Number(command.position);
+      if (!(target >= 0)) return;
+      if (place) {
+        place = { position: target, duration: place.duration, at: now() };
+        jump = { position: target, until: now() + HOLD };
+      }
+      handler({ action: action, seekTime: target });
+    } else handler({ action: action });
+  }
+
   function tick() {
+    try {
+      listenToAvplay();
+    } catch (error) {}
+    try {
+      if (!document.hidden) wait();
+    } catch (error) {
+      waiting = null;
+      waitFailedAt = now();
+    }
     try {
       if (busy || document.hidden) return;
       var time = now();
       if (failedAt && time - failedAt < RETRY) return;
       var report = read();
-      if (!same(report, sent) || time - sentAt >= HEARTBEAT || (keyAt && time - keySentAt >= KEY_EVERY)) {
+      if (!same(report, sent) || moved(report) || time - sentAt >= HEARTBEAT || (keyAt && time - keySentAt >= KEY_EVERY)) {
         send(report);
       }
     } catch (error) {
@@ -143,6 +273,8 @@
         failedAt = 0;
       }
       sent = null;
+      if (waiting) waiting.abort();
+      waitFailedAt = 0;
       if (sendAndWait(body)) return;
       if (nav.sendBeacon && nav.sendBeacon(URL, body)) return;
       var xhr = new window.XMLHttpRequest();
@@ -158,6 +290,9 @@
 
   try {
     ensureMediaSession();
+    try {
+      listen(nav.mediaSession);
+    } catch (error) {}
     window.addEventListener("keydown", pressed, true);
     window.addEventListener("mousedown", pressed, true);
     window.addEventListener("wheel", pressed, true);

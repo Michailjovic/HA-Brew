@@ -268,6 +268,9 @@
     },
     "messages_outdated": {
       "message": "{tv} has an older version of HA-Brew Messages that cannot do this yet. Update it in HA-Brew; your choice is saved."
+    },
+    "no_controls": {
+      "message": "Nuvio does not take commands now. Something has to play in it, and it has to be installed again after the update of HA-Brew to 0.11.0b11 or newer."
     }
   },
   "options": {

@@ -1,11 +1,13 @@
 """Playback reports from apps on a TV.
 
 A TV does not tell anyone what an app is playing. For apps in ``PLAYBACK_PACKAGES`` HA-Brew
-can add a small script to the package; it reports to a webhook of Home Assistant (local network only).
+can add a small script to the package; it reports to a webhook of Home Assistant (local network only). While
+something plays, the script also keeps a request open that is answered with a command: play, pause, go to a time.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -40,6 +42,10 @@ MAX_BODY = 4096
 MAX_TEXT = 200
 MAX_URL = 500
 MAX_KEY_AGE = 24 * 3600
+MAX_LENGTH = 48 * 3600  # seconds, longer films are a mistake
+JITTER = 1.5  # seconds the position may be off without a new state
+COMMAND_WAIT = 25  # seconds a request of the app is kept open
+COMMAND_PATIENCE = 6  # seconds a command waits for the next request of the app
 
 
 @dataclass
@@ -51,15 +57,50 @@ class Playback:
     detail: str | None = None
     poster: str | None = None  # address of the picture the app shows for it
     artwork: Artwork | None = None  # found for it; None = nothing found (yet)
+    position: float | None = None  # seconds, at ``position_at``
+    duration: float | None = None
+    position_at: datetime | None = None
+    controls: bool = False  # the app takes commands
     last_key: datetime | None = None
     closed_by: str | None = None  # how "off" was found out: CLOSED_BY, "not_running" or "timeout"
     reported_at: float = 0.0  # time.monotonic() of the last report
     seen_running: bool = False  # the TV itself confirmed since the app was opened that it runs
     cancel_timeout: CALLBACK_TYPE | None = field(default=None, repr=False)
 
+    def place(self, now: datetime) -> float | None:
+        """Where the film is now: it goes on by itself while it plays."""
+        if self.position is None or self.position_at is None:
+            return None
+        passed = max((now - self.position_at).total_seconds(), 0) if self.state == "playing" else 0
+        return min(self.position + passed, self.duration or MAX_LENGTH)
+
+    def move(self, position: float | None, duration: float | None, state: str | None) -> None:
+        """A new position, together with the state it belongs to (set afterwards)."""
+        now = dt_util.utcnow()
+        expected = self.place(now)
+        if (
+            position is not None
+            and expected is not None
+            and (state, duration) == (self.state, self.duration)
+            and abs(expected - position) <= JITTER
+        ):
+            return  # the old one is still right
+        self.position, self.duration = position, duration
+        self.position_at = now if position is not None else None
+
+    def forget(self) -> None:
+        """Nothing plays any more."""
+        self.title = self.detail = self.poster = self.artwork = None
+        self.position = self.duration = self.position_at = None
+
 
 def _text(value: Any) -> str | None:
     return value.strip()[:MAX_TEXT] or None if isinstance(value, str) else None
+
+
+def _seconds(value: Any) -> float | None:
+    valid = isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= MAX_LENGTH
+    return float(value) if valid else None
 
 
 def _url(value: Any) -> str | None:
@@ -76,6 +117,8 @@ class PlaybackReceiver:
         self._registered: list[str] = []
         self._listeners: list[CALLBACK_TYPE] = []
         self._finder = ArtworkFinder(hass)
+        self._waiting: dict[str, asyncio.Future[dict[str, Any]]] = {}  # open request of the app
+        self._commands: dict[str, tuple[float, dict[str, Any]]] = {}  # sent before the app asked
 
     @callback
     def async_start(self) -> None:
@@ -101,6 +144,7 @@ class PlaybackReceiver:
         for webhook_id in self._registered:
             webhook.async_unregister(self.hass, webhook_id)
         self._registered.clear()
+        self.async_release()
         for app in self.apps.values():
             if app.cancel_timeout:
                 app.cancel_timeout()
@@ -124,6 +168,8 @@ class PlaybackReceiver:
                 report = json.loads(await request.text())
             except ValueError:
                 report = None
+            if isinstance(report, dict) and report.get("wait") is True:
+                return web.json_response(await self._async_next_command(sid))
             if not isinstance(report, dict) or report.get("state") not in PLAYBACK_STATES:
                 return web.Response(status=HTTPStatus.BAD_REQUEST)
             self.async_report(sid, report)
@@ -134,12 +180,15 @@ class PlaybackReceiver:
     @callback
     def async_report(self, sid: str, report: dict[str, Any]) -> None:
         app = self.apps[sid]
+        position, duration = _seconds(report.get("position")), _seconds(report.get("duration"))
+        app.move(position if duration else None, duration if position is not None else None, report["state"])
         app.state = report["state"]
         app.reported_at = time.monotonic()
         closed_by = report.get("closed_by")
         app.closed_by = closed_by if app.state == STATE_OFF and closed_by in CLOSED_BY else None
         if app.state == STATE_OFF:
             app.seen_running = False
+            self._no_commands(sid)
         before = (app.title, app.detail, app.poster)
         app.title = _text(report.get("title"))
         app.detail = _text(report.get("detail"))
@@ -156,6 +205,63 @@ class PlaybackReceiver:
         self._start_timeout(app)
         self._notify()
 
+    # ------------------------------------------------------------------ commands
+
+    async def _async_next_command(self, sid: str) -> dict[str, Any]:
+        """Answer to an app that asks for a command; {} = none for now, ask again."""
+        app = self.apps[sid]
+        if app.state in (None, STATE_OFF):
+            return {}
+        self._answer(sid, {})  # a forgotten request of the same app
+        if not app.controls:
+            app.controls = True
+            self._notify()
+        sent_at, command = self._commands.pop(sid, (0.0, {}))
+        if command and time.monotonic() - sent_at < COMMAND_PATIENCE:
+            return command
+        waiting = self._waiting[sid] = self.hass.loop.create_future()
+        try:
+            return await asyncio.wait_for(waiting, COMMAND_WAIT)
+        except TimeoutError:
+            return {}
+        finally:
+            if self._waiting.get(sid) is waiting:
+                del self._waiting[sid]
+
+    @callback
+    def _answer(self, sid: str, command: dict[str, Any]) -> bool:
+        waiting = self._waiting.pop(sid, None)
+        if waiting is None or waiting.done():
+            return False
+        waiting.set_result(command)
+        return True
+
+    @callback
+    def _no_commands(self, sid: str) -> None:
+        self.apps[sid].controls = False
+        self._commands.pop(sid, None)
+        self._answer(sid, {})
+
+    @callback
+    def async_release(self, _event: Any = None) -> None:
+        """Answer everything that waits (unload, Home Assistant stops)."""
+        for sid in list(self._waiting):
+            self._answer(sid, {})
+
+    @callback
+    def async_command(self, sid: str, command: str, position: float | None = None) -> None:
+        """play, pause or seek (``position`` in seconds)."""
+        app = self.apps[sid]
+        if not app.controls:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_controls")
+        data: dict[str, Any] = {"command": command}
+        if position is not None:
+            data["position"] = position
+            app.move(min(position, app.duration or position), app.duration, app.state)  # shown at once
+            self._notify()
+        if not self._answer(sid, data):
+            self._commands[sid] = (time.monotonic(), data)  # it asks again within a second
+
     async def _async_find_artwork(self, app: Playback) -> None:
         asked = (app.title, app.detail, app.poster)
         artwork = await self._finder.async_find(app.title or "", app.detail, app.poster)
@@ -165,7 +271,9 @@ class PlaybackReceiver:
 
     @callback
     def _closed(self, app: Playback, closed_by: str) -> None:
-        app.state, app.title, app.detail, app.poster, app.artwork = STATE_OFF, None, None, None, None
+        app.state = STATE_OFF
+        app.forget()
+        self._no_commands(next(sid for sid, other in self.apps.items() if other is app))
         app.closed_by, app.seen_running = closed_by, False
         self._start_timeout(app)
         self._notify()

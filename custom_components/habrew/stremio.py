@@ -14,7 +14,7 @@ import asyncio
 import logging
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -56,6 +56,8 @@ SLACK = timedelta(seconds=20)  # playing is noticed late, and the clock of the T
 WRITES = timedelta(seconds=240)  # Stremio writes every 180 s while it plays
 SILENCE = timedelta(seconds=300)  # playing for so long without being written: it is not this film
 LEFT = timedelta(seconds=30)  # Stremio writes a film once more when it is left
+LAG = timedelta(seconds=2)  # how late a pause and its end are noticed on average
+PAUSE_WRITE = timedelta(seconds=10)  # written so shortly before a pause: it is the position of the pause
 LOADING = 8.0  # seconds without a picture before it counts as the menu
 GAP = 20.0  # seconds without a picture after which it is something new
 SILENT = 60.0  # seconds without an answer before the TV counts as off
@@ -84,6 +86,8 @@ class LibraryItem:
     poster: str | None
     season: int | None = None
     episode: int | None = None
+    position: float | None = field(default=None, compare=False)  # seconds, when it was written
+    duration: float | None = field(default=None, compare=False)
 
     @property
     def imdb_id(self) -> str | None:
@@ -101,6 +105,9 @@ def parse_item(data: Any) -> LibraryItem | None:
         name=str(data["name"]).strip()[:200],
         poster=poster if isinstance(poster, str) and poster.startswith("https://") and len(poster) <= 500 else None,
     )
+    offset, length = state.get("timeOffset"), state.get("duration")
+    if isinstance(offset, (int, float)) and isinstance(length, (int, float)) and 0 <= offset <= length and length > 0:
+        item.position, item.duration = offset / 1000, length / 1000
     video = str(state.get("video_id") or "")
     if video.startswith(f"{item.id}:"):  # tt0903747:1:2, kitsu:123:4
         numbers = video[len(item.id) + 1 :].split(":")
@@ -264,6 +271,8 @@ class _Session:
     written: datetime | None = None  # when the account got ``item``
     alive: datetime | None = None  # last time ``item`` was written or could not be, because of a pause
     asked: float = float("-inf")
+    paused_at: datetime | None = None  # the last pause
+    played_at: datetime | None = None  # … and the end of it
     blank: bool = False  # no picture at the last look
     resumed: datetime | None = None  # there was none for a moment: another film may have started then
 
@@ -323,7 +332,7 @@ class StremioWatch:
 
     def _shown(self) -> tuple[Any, ...]:
         app = self.app
-        return app.state, app.title, app.detail, app.poster, app.artwork
+        return app.state, app.title, app.detail, app.poster, app.artwork, app.position_at
 
     # ------------------------------------------------------------------ what the TV says
 
@@ -393,13 +402,21 @@ class StremioWatch:
         if session.blank:
             session.blank, session.resumed = False, dt_util.utcnow()
             self._fill(session)
+            self._place(session, seen)
+        if {seen, self.app.state} == {PLAYING, PAUSED}:
+            if seen == PAUSED:
+                session.paused_at = dt_util.utcnow() - LAG
+            else:
+                session.played_at = dt_util.utcnow() - LAG
+            self._place(session, seen)
+            session.asked = now - ASK_KNOWN + ASK_NEW  # Stremio writes the exact position then
         if seen == PAUSED:
             session.alive = dt_util.utcnow()
         wait = ASK_KNOWN if session.item else ASK_NEW if now - session.began < NEW_FOR else ASK_LATER
         if now - session.asked >= wait - 0.5:
             session.asked = now
             try:
-                await self._async_find(session)
+                await self._async_find(session, seen)
             except StremioError as err:
                 _LOGGER.debug("Stremio library: %s", err)
         if seen == OPEN:  # only the account knows: Stremio writes while it plays
@@ -411,6 +428,21 @@ class StremioWatch:
         return None
 
     @callback
+    def _place(self, session: _Session, seen: str) -> None:
+        """Position now = the written one + how long it has played since then."""
+        item, written = session.item, session.written
+        if item is None or item.position is None or written is None:
+            self.app.move(None, None, seen)
+            return
+        passed = timedelta()
+        if session.paused_at and session.paused_at - written > PAUSE_WRITE:
+            passed += session.paused_at - written
+        if seen != PAUSED:
+            passed += dt_util.utcnow() - max(written, session.played_at or written)
+        position = item.position + max(passed.total_seconds(), 0)
+        self.app.move(min(position, item.duration or position), item.duration, seen)
+
+    @callback
     def _show(self, state: str) -> None:
         if self.session and self.session.item:
             self.account.left[self.session.item.id] = (self, dt_util.utcnow() + LEFT)
@@ -419,8 +451,8 @@ class StremioWatch:
 
     @callback
     def _clear(self, state: str) -> None:
-        app = self.app
-        app.state, app.title, app.detail, app.poster, app.artwork = state, None, None, None, None
+        self.app.state = state
+        self.app.forget()
 
     @callback
     def _fill(self, session: _Session) -> None:
@@ -457,7 +489,7 @@ class StremioWatch:
             return newest
         return current
 
-    async def _async_find(self, session: _Session) -> None:
+    async def _async_find(self, session: _Session, seen: str) -> None:
         changes = await self.account.async_changes()
         item_id = self._choose(changes, session)
         if item_id is None:
@@ -470,6 +502,7 @@ class StremioWatch:
             return
         known = session.item
         session.item, session.written, session.alive = item, written, dt_util.utcnow()
+        self._place(session, seen)
         if known == item:
             return
         finder = self.account.finder

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import re
@@ -14,7 +15,9 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 import respx
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
@@ -280,6 +283,123 @@ async def test_off_by_default(hass: HomeAssistant, setup, sdbd) -> None:  # noqa
     await hass.services.async_call("update", "install", {"entity_id": "update.m70_nuvio_tv"}, blocking=True)
     with zipfile.ZipFile(io.BytesIO(sdbd.pushed)) as zf:
         assert "habrew-playback.js" not in zf.namelist()
+
+
+async def test_player(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    setup,  # noqa: F811
+    hass_ws_client,
+    hass_client_no_auth,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    entry, _ = setup
+    player = "media_player.m70"
+    assert hass.states.get(player) is None
+    assert (await _enable(hass, await hass_ws_client(hass), entry))["success"]
+    http, receiver = await hass_client_no_auth(), entry.runtime_data.playback
+    path = f"/api/webhook/{entry.runtime_data.playback_webhook('app1')}"
+    aioclient_mock.get(re.compile("^https://v3-cinemeta"), json={"metas": []})
+
+    async def post(**body) -> dict | None:
+        response = await http.post(path, data=json.dumps(body), headers={"Content-Type": "text/plain"})
+        assert response.status == 200
+        text = await response.text()
+        if "wait" not in body:
+            await hass.async_block_till_done()
+        return json.loads(text) if text else None
+
+    async def until(ready) -> None:  # the clock stands still, so no asyncio.sleep(0.1)
+        while not ready():
+            await asyncio.sleep(0)
+
+    def shown() -> tuple:
+        state = hass.states.get(player)
+        return state.state, state.attributes.get("media_position"), state.attributes.get("media_duration")
+
+    async def call(action: str, **data) -> None:
+        await hass.services.async_call("media_player", action, {"entity_id": player, **data}, blocking=True)
+
+    assert await post(wait=True) == {}  # nothing plays
+    assert await post(state="idle") is None
+    assert shown() == ("idle", None, None)
+    film = {"title": "Show", "detail": "S1:E2 – Pilot", "duration": 7323}
+    await post(state="playing", position=1321, **film)
+    state = hass.states.get(player)
+    assert shown() == ("playing", 1321, 7323)
+    assert [state.attributes[f"media_{k}"] for k in ("title", "series_title", "season", "episode")] == [
+        "Pilot",
+        "Show",
+        "1",
+        "2",
+    ]
+    assert state.attributes["app_name"] == "Nuvio TV" and state.attributes["supported_features"] == 0
+    with pytest.raises(HomeAssistantError):
+        receiver.async_command("app1", "pause")
+
+    # as long as the film goes on as expected, no new state is written
+    before = hass.states.get(player).last_updated
+    freezer.tick(25)
+    await post(state="playing", position=1347, **film)
+    assert hass.states.get(player).last_updated == before
+    await post(state="playing", position=2000, **film)
+    assert shown() == ("playing", 2000, 7323)
+
+    # the app waits for a command
+    waiting = asyncio.create_task(post(wait=True))
+    await until(lambda: "app1" in receiver._waiting)
+    assert hass.states.get(player).attributes["supported_features"] == 1 | 2 | 16384
+    await call("media_seek", seek_position=3000)
+    assert await waiting == {"command": "seek", "position": 3000}
+    assert shown() == ("playing", 3000, 7323)  # at once
+    await call("media_pause")
+    assert await post(wait=True) == {"command": "pause"}  # sent between two requests
+    await call("media_play")
+    freezer.tick(10)
+    first = asyncio.create_task(post(wait=True))  # the command is too old for it
+    await until(lambda: "app1" in receiver._waiting)
+    old = receiver._waiting["app1"]
+    second = asyncio.create_task(post(wait=True))
+    assert await first == {}
+    await until(lambda: receiver._waiting.get("app1") not in (None, old))
+    await post(state="paused", position=3012.4, **film)
+    assert shown() == ("paused", 3012, 7323)
+    freezer.tick(60)
+    await post(state="paused", position=3012.4, **film)
+    assert shown() == ("paused", 3012, 7323)
+
+    for bad in ({"position": -1}, {"position": "x"}, {"position": True}, {"position": 5, "duration": 0}, {}):
+        await post(state="playing", title="Film", detail="1993", **{"duration": 100, **bad})
+        assert shown() == ("playing", None, None)
+    assert hass.states.get(player).attributes["media_content_type"] == "movie"
+    await post(state="off", closed_by="exit")
+    assert await second == {}
+    assert shown()[1:] == (None, None) and not receiver.apps["app1"].controls
+    assert hass.states.get(player).attributes.get("media_title") is None
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")
+@pytest.mark.parametrize("kind", ["html", "avplay"])
+def test_script_controls(kind: str) -> None:
+    harness = Path(__file__).with_name("controls_harness.js")
+    run = subprocess.run(["node", str(harness), str(SCRIPT), kind], capture_output=True, text=True, check=True)
+    out = json.loads(run.stdout)
+
+    def places(name: str) -> list[tuple[str, float]]:
+        return [(r["state"], r["position"]) for r in out[name]]
+
+    assert out["menu"]["waits"] == 0 and all("position" not in r for r in out["menu"]["reports"])
+    assert out["start"][0]["duration"] == 7323 and 100 <= out["start"][0]["position"] <= 102
+    assert len(out["steady"]) == 2  # only the heartbeat
+    assert len(places("jumped")) == 1 and places("jumped")[0][1] > 700
+    assert 1 <= len(out["stalled"]) <= 3  # it stands still
+    assert places("asked") and all(3000 <= p <= 3004 for _, p in places("asked") + places("arrived"))
+    assert places("paused")[-1][0] == "paused"
+    assert [(t["name"], t.get("seekTime")) for t in out["told"]] == [("seekto", 3000), ("pause", None), ("play", None)]
+    assert 2 <= out["refused"] <= 3  # an older Home Assistant is not asked all the time
+    assert out["exit"]["reports"][-1]["state"] == "off" and not out["exit"]["open"]
+    assert out["after"]["waits"] == 0
+    assert "seekto" in out["native"] and ("position" in out["native"]) == (kind == "html")
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")

@@ -7,7 +7,7 @@ from pathlib import Path
 from homeassistant.components import panel_custom
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.const import Platform
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
@@ -45,6 +45,7 @@ PLATFORMS: list[Platform] = [
     Platform.SELECT,
     Platform.SWITCH,
     Platform.IMAGE,
+    Platform.MEDIA_PLAYER,
 ]
 # unique_id suffixes of TV-level entities (everything else is an app subentry id)
 TV_ENTITY_SUFFIXES = {"devmode_remaining", "devmode_extend", "active_app"}
@@ -102,6 +103,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: HabrewConfigEntry) -> bo
 
     coordinator.playback.async_start()
     entry.async_on_unload(coordinator.playback.async_stop)
+    entry.async_on_unload(hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, coordinator.playback.async_release))
     if messages.messages_subentry(coordinator) is not None:
         entry.async_on_unload(await messages.async_setup_action(hass, coordinator))
         entry.async_on_unload(coordinator.messages.youtube.async_start())
@@ -126,12 +128,12 @@ def _async_cleanup_registries(hass: HomeAssistant, entry: HabrewConfigEntry) -> 
     ent_reg = er.async_get(hass)
     known = set(TV_ENTITY_SUFFIXES)
     if stremio.get_account(hass).connected:
-        known |= {"stremio_playback", "stremio_picture"}
+        known |= {"stremio_playback", "stremio_picture", "player"}
     for sid, sub in entry.subentries.items():
         if sub.subentry_type == SUBENTRY_APP:
             known |= {sid, f"{sid}_launch"}
             if sub.data.get(CONF_PLAYBACK):
-                known |= {f"{sid}_playback", f"{sid}_last_key", f"{sid}_picture"}
+                known |= {f"{sid}_playback", f"{sid}_last_key", f"{sid}_picture", "player"}
             if sub.data.get(CONF_SOURCE) == SOURCE_MESSAGES:
                 known |= {f"{sid}_messages", f"{sid}_power_on_app", f"{sid}_return_to_app"}
     for ent in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
