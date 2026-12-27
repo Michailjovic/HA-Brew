@@ -1,7 +1,7 @@
 /*
  * HA-Brew playback reporting. Added to the package when it is installed; the app itself is not changed.
  *
- * Reads what the app announces through navigator.mediaSession (playing / paused / title) and notices
+ * Reads what the app announces through navigator.mediaSession (playing / paused / title / poster) and notices
  * remote control keys, and sends both to Home Assistant. Only the time of a key press is sent, never
  * which key it was. ES5, no dependencies; every error is swallowed so it can never break the app.
  */
@@ -44,6 +44,11 @@
     }
   }
 
+  function poster(artwork) {
+    var src = String((artwork && artwork[0] && artwork[0].src) || "");
+    return /^https:/i.test(src) && src.length <= 500 ? src : "";
+  }
+
   function read() {
     var session = nav.mediaSession || {};
     var state = session.playbackState;
@@ -52,12 +57,13 @@
     return {
       state: active ? state : "idle",
       title: String(meta.title || "").slice(0, 200),
-      detail: String(meta.artist || "").slice(0, 200)
+      detail: String(meta.artist || "").slice(0, 200),
+      poster: poster(meta.artwork)
     };
   }
 
   function same(a, b) {
-    return a && b && a.state === b.state && a.title === b.title && a.detail === b.detail;
+    return a && b && a.state === b.state && a.title === b.title && a.detail === b.detail && a.poster === b.poster;
   }
 
   function keyAge() {
@@ -66,7 +72,7 @@
 
   function send(report) {
     var key = keyAt;
-    var body = { state: report.state, title: report.title, detail: report.detail };
+    var body = { state: report.state, title: report.title, detail: report.detail, poster: report.poster };
     if (key) body.key_age = keyAge();
     var xhr = new window.XMLHttpRequest();
     busy = xhr;
@@ -155,7 +161,7 @@
     window.addEventListener("keydown", pressed, true);
     window.addEventListener("mousedown", pressed, true);
     window.addEventListener("wheel", pressed, true);
-    // Nuvio announces its exit and calls tizen.application…exit() in the next step
+    // Nuvio announces its exit and ends itself in the next step
     document.addEventListener("nuvio:beforeExitApp", function () { closed("exit"); }, false);
     window.addEventListener("pagehide", function () { closed("pagehide"); }, false);
     document.addEventListener(

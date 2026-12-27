@@ -44,6 +44,7 @@ PLATFORMS: list[Platform] = [
     Platform.NOTIFY,
     Platform.SELECT,
     Platform.SWITCH,
+    Platform.IMAGE,
 ]
 # unique_id suffixes of TV-level entities (everything else is an app subentry id)
 TV_ENTITY_SUFFIXES = {"devmode_remaining", "devmode_extend", "active_app"}
@@ -122,7 +123,7 @@ def _async_cleanup_registries(hass: HomeAssistant, entry: HabrewConfigEntry) -> 
         if sub.subentry_type == SUBENTRY_APP:
             known |= {sid, f"{sid}_launch"}
             if sub.data.get(CONF_PLAYBACK):
-                known |= {f"{sid}_playback", f"{sid}_last_key"}
+                known |= {f"{sid}_playback", f"{sid}_last_key", f"{sid}_picture"}
             if sub.data.get(CONF_SOURCE) == SOURCE_MESSAGES:
                 known |= {f"{sid}_messages", f"{sid}_power_on_app", f"{sid}_return_to_app"}
     for ent in er.async_entries_for_config_entry(ent_reg, entry.entry_id):

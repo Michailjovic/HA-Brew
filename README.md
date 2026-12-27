@@ -149,7 +149,7 @@ Each app now has:
 
 Samsung TVs also get `sensor.<tv>_active_app`: the name of the HA-Brew app that is on screen, **Other app** when something else is (Samsung Home, Netflix, HDMI …), or **Off** when the TV does not answer. The attribute `running` lists HA-Brew apps running in the background. Newer TVs (seen on Tizen 9) do not say which app is on screen; there the sensor recognizes only apps that report playback (see below), everything else is **Other app**. Use it in automations, e.g. *when Nuvio is on screen, dim the lights*. (LG: the built-in LG webOS integration already shows the current app as the media player's source.)
 
-**Is Nuvio playing?** Samsung TVs do not report it. For Nuvio, HA-Brew can add a small script to the package: click the pencil next to Nuvio, tick **Report playback to Home Assistant**, save and install Nuvio again. You get `sensor.<tv>_nuvio_tv_playback` (off / idle / playing / paused, attributes `title` and `detail`) and `sensor.<tv>_nuvio_tv_last_remote_use`. The script sends the state, the title and the time of the last key press to your Home Assistant in the local network, never which key it was. The TV must reach Home Assistant at its local address (*Settings → System → Network*).
+**What is Nuvio playing?** TVs do not report it. For Nuvio (Samsung and LG), HA-Brew can add a small script to the package: click the pencil next to Nuvio, tick **Report playback to Home Assistant**, save and install Nuvio again. You get `sensor.<tv>_nuvio_tv_playback` (off / idle / playing / paused, attributes `title` and `detail`), `sensor.<tv>_nuvio_tv_last_remote_use` and `image.<tv>_nuvio_tv_picture`, a wide picture (16:9) of the film or series for your dashboard. The script sends the state, the title and the time of the last key press to your Home Assistant in the local network, never which key it was. To find the picture, Home Assistant asks Cinemeta and metahub, the public servers of Stremio, for the film; nothing else is sent there. The TV must reach Home Assistant at its local address (*Settings → System → Network*).
 
 ### 3.5 Messages on the TV screen
 
@@ -317,7 +317,7 @@ mode: single
 - [x] App catalog and sidebar panel
 - [x] Samsung certificates from Home Assistant (Samsung account)
 - [x] LG webOS: SSH install, Developer Mode renewal, webOS Homebrew catalog
-- [x] Playback reporting for Nuvio, messages on the TV screen, an app at power-on (Samsung)
+- [x] Playback reporting for Nuvio with a picture of the film (Samsung and LG), messages on the TV screen, an app at power-on (Samsung)
 - [ ] Native `.tpk` packages
 - [x] App settings, version choice, restoring lost apps, dashboard card
 - [ ] Certificate renewal helper

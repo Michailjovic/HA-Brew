@@ -12,6 +12,7 @@ from .device import (
 )
 from .devmode import SESSION_HOURS, DevModeError, check_session, parse_remaining, reset_session
 from .ipk import read_ipk_metadata
+from .playback import inject_playback_ipk
 
 __all__ = [
     "DEVMODE_APP",
@@ -24,6 +25,7 @@ __all__ = [
     "WebosDeviceInfo",
     "check_session",
     "fetch_key",
+    "inject_playback_ipk",
     "load_key",
     "parse_remaining",
     "read_ipk_metadata",

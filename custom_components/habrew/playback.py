@@ -1,6 +1,6 @@
-"""Playback reports from apps on a Samsung TV.
+"""Playback reports from apps on a TV.
 
-A Samsung TV does not tell anyone whether an app is playing. For apps in ``PLAYBACK_PACKAGES`` HA-Brew
+A TV does not tell anyone what an app is playing. For apps in ``PLAYBACK_PACKAGES`` HA-Brew
 can add a small script to the package; it reports to a webhook of Home Assistant (local network only).
 """
 
@@ -23,6 +23,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.network import NoURLAvailableError
 from homeassistant.util import dt as dt_util
 
+from .artwork import Artwork, ArtworkFinder
 from .const import CONF_PLAYBACK, DOMAIN, PLAYBACK_PACKAGES, PLAYBACK_TIMEOUT
 from .samsung_login import base_url
 
@@ -37,6 +38,7 @@ ON_SCREEN = ("idle", "playing", "paused")  # the script reports only while the a
 CLOSED_BY = ("exit", "hidden", "pagehide")  # events the script can name
 MAX_BODY = 4096
 MAX_TEXT = 200
+MAX_URL = 500
 MAX_KEY_AGE = 24 * 3600
 
 
@@ -47,6 +49,8 @@ class Playback:
     state: str | None = None  # None = not known yet (Home Assistant or the TV entry has just started)
     title: str | None = None
     detail: str | None = None
+    poster: str | None = None  # address of the picture the app shows for it
+    artwork: Artwork | None = None  # found for it; None = nothing found (yet)
     last_key: datetime | None = None
     closed_by: str | None = None  # how "off" was found out: CLOSED_BY, "not_running" or "timeout"
     reported_at: float = 0.0  # time.monotonic() of the last report
@@ -58,6 +62,10 @@ def _text(value: Any) -> str | None:
     return value.strip()[:MAX_TEXT] or None if isinstance(value, str) else None
 
 
+def _url(value: Any) -> str | None:
+    return value if isinstance(value, str) and value.startswith("https://") and len(value) <= MAX_URL else None
+
+
 class PlaybackReceiver:
     """Webhooks and last reports of the apps of one TV."""
 
@@ -67,11 +75,12 @@ class PlaybackReceiver:
         self.apps: dict[str, Playback] = {}  # by app subentry id
         self._registered: list[str] = []
         self._listeners: list[CALLBACK_TYPE] = []
+        self._finder = ArtworkFinder(hass)
 
     @callback
     def async_start(self) -> None:
         for sid, subentry in self.coordinator.app_subentries.items():
-            if not subentry.data.get(CONF_PLAYBACK) or self.coordinator.is_webos:
+            if not subentry.data.get(CONF_PLAYBACK):
                 continue
             self.apps[sid] = Playback()
             webhook_id = self.coordinator.playback_webhook(sid)
@@ -131,17 +140,32 @@ class PlaybackReceiver:
         app.closed_by = closed_by if app.state == STATE_OFF and closed_by in CLOSED_BY else None
         if app.state == STATE_OFF:
             app.seen_running = False
+        before = (app.title, app.detail, app.poster)
         app.title = _text(report.get("title"))
         app.detail = _text(report.get("detail"))
+        app.poster = _url(report.get("poster"))
+        if (app.title, app.detail, app.poster) != before:
+            app.artwork = None
+            if app.title:
+                self.coordinator.config_entry.async_create_background_task(
+                    self.hass, self._async_find_artwork(app), f"{DOMAIN} artwork"
+                )
         age = report.get("key_age")
         if isinstance(age, (int, float)) and not isinstance(age, bool) and 0 <= age <= MAX_KEY_AGE:
             app.last_key = dt_util.utcnow().replace(microsecond=0) - timedelta(seconds=int(age))
         self._start_timeout(app)
         self._notify()
 
+    async def _async_find_artwork(self, app: Playback) -> None:
+        asked = (app.title, app.detail, app.poster)
+        artwork = await self._finder.async_find(app.title or "", app.detail, app.poster)
+        if artwork is not None and (app.title, app.detail, app.poster) == asked:
+            app.artwork = artwork
+            self._notify()
+
     @callback
     def _closed(self, app: Playback, closed_by: str) -> None:
-        app.state, app.title, app.detail = STATE_OFF, None, None
+        app.state, app.title, app.detail, app.poster, app.artwork = STATE_OFF, None, None, None, None
         app.closed_by, app.seen_running = closed_by, False
         self._start_timeout(app)
         self._notify()
@@ -189,7 +213,7 @@ class PlaybackReceiver:
 
 def playback_supported(coordinator: HabrewCoordinator, subentry_id: str) -> bool:
     release = coordinator.data.releases.get(subentry_id)
-    return not coordinator.is_webos and release is not None and release.package_id in PLAYBACK_PACKAGES
+    return release is not None and release.package_id in PLAYBACK_PACKAGES
 
 
 def playback_url(hass: HomeAssistant, webhook_id: str) -> str:

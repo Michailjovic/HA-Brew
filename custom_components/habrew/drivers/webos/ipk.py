@@ -12,11 +12,11 @@ _AR_MAGIC = b"!<arch>\n"
 _AR_HEADER = 60
 
 
-def _ar_members(data: bytes) -> dict[str, bytes]:
-    """Members of a (GNU or BSD style, no long names needed) ar archive."""
+def ar_entries(data: bytes) -> list[tuple[str, bytes, bytes]]:
+    """(name, 60-byte header, content) of a (GNU or BSD style, no long names needed) ar archive."""
     if not data.startswith(_AR_MAGIC):
         raise ValueError("Not a webOS package (.ipk): missing ar header")
-    members: dict[str, bytes] = {}
+    entries: list[tuple[str, bytes, bytes]] = []
     pos = len(_AR_MAGIC)
     while pos + _AR_HEADER <= len(data):
         header = data[pos : pos + _AR_HEADER]
@@ -26,9 +26,13 @@ def _ar_members(data: bytes) -> dict[str, bytes]:
         except ValueError as err:
             raise ValueError("Corrupt .ipk archive") from err
         pos += _AR_HEADER
-        members[name] = data[pos : pos + size]
+        entries.append((name, header, data[pos : pos + size]))
         pos += size + (size % 2)
-    return members
+    return entries
+
+
+def _ar_members(data: bytes) -> dict[str, bytes]:
+    return {name: content for name, _, content in ar_entries(data)}
 
 
 def _control_fields(control_tar: bytes) -> dict[str, str]:

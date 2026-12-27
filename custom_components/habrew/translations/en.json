@@ -365,6 +365,15 @@
               "not_running": "TV says it does not run",
               "timeout": "No report"
             }
+          },
+          "poster": {
+            "name": "Poster"
+          },
+          "backdrop": {
+            "name": "Wide picture"
+          },
+          "imdb_id": {
+            "name": "IMDb ID"
           }
         }
       },
@@ -396,6 +405,11 @@
     "switch": {
       "return_to_app": {
         "name": "Return to power-on app"
+      }
+    },
+    "image": {
+      "picture": {
+        "name": "{app} picture"
       }
     }
   }

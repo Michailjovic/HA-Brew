@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 from types import MappingProxyType
 from unittest.mock import AsyncMock, patch
@@ -18,6 +19,7 @@ from custom_components.habrew.const import DOMAIN
 from custom_components.habrew.drivers.base import DeviceConnectError
 from custom_components.habrew.drivers.webos import WebosDevice, WebosDeviceInfo
 from custom_components.habrew.drivers.webos.devmode import DevModeError
+from custom_components.habrew.drivers.webos.ipk import ar_entries
 from custom_components.habrew.github import ReleaseAsset
 
 from .mock_webos import PASSPHRASE, SERIAL, MockWebosTv, make_ipk, make_key_pem
@@ -161,7 +163,7 @@ async def webos_tv(socket_enabled):
 
 @pytest.fixture
 async def lg(hass: HomeAssistant, webos_tv: MockWebosTv):
-    ipk = make_ipk(version="1.4.4")
+    ipk = make_ipk(version="1.4.4", page=b"<html><head></head></html>")
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="LG",
@@ -232,6 +234,32 @@ async def test_update_and_install(hass: HomeAssistant, lg, webos_tv: MockWebosTv
     assert webos_tv.installed == ["space.nuvio.webos"]
     state = hass.states.get("update.lg_nuvio_tv")
     assert state.state == "off" and state.attributes["installed_version"] == "1.4.4"
+
+
+async def test_playback(hass: HomeAssistant, lg, webos_tv: MockWebosTv, hass_ws_client, hass_client_no_auth) -> None:
+    entry, *_ = lg
+    hass.config.internal_url = "http://192.168.1.2:8123"
+    ws = await hass_ws_client(hass)
+    await ws.send_json_auto_id(
+        {"type": "habrew/app/update", "entry_id": entry.entry_id, "subentry_id": "app1", "playback": True}
+    )
+    assert (await ws.receive_json())["success"]
+    await hass.async_block_till_done()
+    assert hass.states.get("image.lg_nuvio_tv_picture") is not None
+
+    webhook_id = entry.runtime_data.playback_webhook("app1")
+    with patch.object(WebosDevice, "install", autospec=True, side_effect=WebosDevice.install) as install:
+        await hass.services.async_call("update", "install", {"entity_id": "update.lg_nuvio_tv"}, blocking=True)
+    assert webos_tv.installed == ["space.nuvio.webos"]
+    package = install.call_args.args[1]
+    [data] = [content for name, _, content in ar_entries(package) if name == "data.tar.gz"]
+    assert f"/api/webhook/{webhook_id}" in gzip.decompress(data).decode(errors="replace")
+
+    http = await hass_client_no_auth()
+    response = await http.post(f"/api/webhook/{webhook_id}", data='{"state": "idle"}')
+    assert response.status == 200
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.lg_nuvio_tv_playback").state == "idle"
 
 
 async def test_devmode_session(hass: HomeAssistant, lg) -> None:

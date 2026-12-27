@@ -55,7 +55,7 @@ const take = () => sent.splice(0);
 const out = {};
 run(2); out.start = take();
 run(60); out.idle = take();
-session.metadata = withSession ? { title: "Show", artist: "S1:E2" } : new window.MediaMetadata({ title: "Show", artist: "S1:E2" });
+session.metadata = withSession ? { title: "Show", artist: "S1:E2", artwork: [{ src: "https://x/p.jpg" }] } : new window.MediaMetadata({ title: "Show", artist: "S1:E2", artwork: [{ src: "https://x/p.jpg" }] });
 session.playbackState = "playing";
 run(1); out.playing = take();
 for (let i = 0; i < 30; i++) { fire("keydown"); run(1); }

@@ -98,7 +98,6 @@ from .drivers.tizen import (
     UserSettingsError,
     apply_settings,
     build_messages_app,
-    inject_playback,
     messages_changelog,
     missing_settings,
     resign_wgt,
@@ -1230,7 +1229,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
                 self, subentry_id
             ):
                 url = playback_url(self.hass, self.playback_webhook(subentry_id))
-                package = await self.hass.async_add_executor_job(inject_playback, package, url)
+                package = await self.hass.async_add_executor_job(self.spec.inject_playback, package, url)
         except UserSettingsError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,

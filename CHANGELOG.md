@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.0b8] - 2026-12-27
+
+Install Nuvio again on TVs where it reports playback (the round arrow next to the app), so that it gets the new script.
+
+### Added
+- **Nuvio on LG reports playback** like on Samsung: pencil icon next to Nuvio → *Report playback to Home Assistant*, save, install Nuvio again. You get `sensor.<tv>_nuvio_tv_playback` and `sensor.<tv>_nuvio_tv_last_remote_use`. Not tried on a real LG TV yet.
+- **Picture of what is playing**, 16:9 (1920 × 1080 for most films), for both TVs: the new entity `image.<tv>_nuvio_tv_picture`, and the attributes `backdrop`, `poster` and `imdb_id` of the playback sensor. The film is recognized by the poster Nuvio shows, otherwise by its title and year in Cinemeta, the public database of Stremio. No account or key is needed. Without a wide picture the poster is used.
+
 ## [0.11.0b7] - 2026-12-26
 
 Samsung: after updating HA-Brew, update the app *HA-Brew Messages* on the TV as well (1.2.3).

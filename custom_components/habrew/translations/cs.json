@@ -365,6 +365,15 @@
               "not_running": "Televize hlásí, že neběží",
               "timeout": "Přestala hlásit"
             }
+          },
+          "poster": {
+            "name": "Plakát"
+          },
+          "backdrop": {
+            "name": "Široký obrázek"
+          },
+          "imdb_id": {
+            "name": "IMDb ID"
           }
         }
       },
@@ -396,6 +405,11 @@
     "switch": {
       "return_to_app": {
         "name": "Návrat do aplikace po zapnutí TV"
+      }
+    },
+    "image": {
+      "picture": {
+        "name": "{app} – obrázek"
       }
     }
   }

@@ -1,0 +1,102 @@
+"""Finds a wide picture (16:9) for the film or series an app plays.
+
+The app announces a poster at most. Posters from metahub, which Nuvio and Stremio use, carry the IMDb id, and
+the same server has the wide picture. Otherwise the title is looked up in Cinemeta, the public database of
+Stremio; it finds many translated titles as well and needs no key.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass
+from typing import Any
+from urllib.parse import quote
+
+import aiohttp
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+_LOGGER = logging.getLogger(__name__)
+TIMEOUT = aiohttp.ClientTimeout(total=10)
+SEARCH = "https://v3-cinemeta.strem.io/catalog/{kind}/top/search={title}.json"
+BACKDROP = "https://images.metahub.space/background/medium/{imdb_id}/img"
+POSTER = "https://images.metahub.space/poster/medium/{imdb_id}/img"
+MAX_CACHE = 100
+
+_METAHUB_RX = re.compile(r"^https://[^/]*metahub\.space/.*?/(tt\d{5,10})(?:/|$)")
+_IMDB_RX = re.compile(r"tt\d{5,10}")
+_EPISODE_RX = re.compile(r"S\d+:E\d+")
+_YEAR_RX = re.compile(r"(?:19|20)\d\d")
+
+
+@dataclass(frozen=True)
+class Artwork:
+    """Pictures of one film or series."""
+
+    imdb_id: str
+    backdrop: str | None  # 16:9; rare films have only a poster
+    poster: str
+
+
+class ArtworkFinder:
+    """Remembers what it found, so that every film is looked up once."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self._hass = hass
+        self._cache: dict[tuple[str, str, str | None], Artwork | None] = {}
+
+    async def async_find(self, title: str, detail: str | None, poster: str | None) -> Artwork | None:
+        """``detail`` is the year of a film or "S1:E2 – Title" of an episode. None = not found."""
+        kind = "series" if detail and _EPISODE_RX.match(detail) else "movie"
+        released = _YEAR_RX.match(detail) if detail and kind == "movie" else None
+        year = released.group() if released else None
+        known = _METAHUB_RX.match(poster or "")
+        key = (kind, known.group(1), None) if known else (kind, title, year)
+        if key in self._cache:
+            return self._cache[key]
+        try:
+            imdb_id = known.group(1) if known else await self._async_search(kind, title, year)
+            artwork = await self._async_pictures(imdb_id) if imdb_id else None
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            _LOGGER.debug("No picture for %s: %s", title, err)
+            return None  # not remembered: tried again when the film is played next time
+        if len(self._cache) >= MAX_CACHE:
+            self._cache.pop(next(iter(self._cache)))
+        self._cache[key] = artwork
+        return artwork
+
+    async def _async_search(self, kind: str, title: str, year: str | None) -> str | None:
+        url = SEARCH.format(kind=kind, title=quote(title, safe=""))
+        async with async_get_clientsession(self._hass).get(url, timeout=TIMEOUT) as resp:
+            resp.raise_for_status()
+            data = await resp.json(content_type=None)
+        metas = data.get("metas") if isinstance(data, dict) else None
+        return _pick(metas if isinstance(metas, list) else [], title, year)
+
+    async def _async_pictures(self, imdb_id: str) -> Artwork:
+        backdrop = BACKDROP.format(imdb_id=imdb_id)
+        async with async_get_clientsession(self._hass).get(backdrop, timeout=TIMEOUT) as resp:
+            if resp.status >= 500:
+                resp.raise_for_status()
+            found = resp.status == 200
+        return Artwork(imdb_id, backdrop if found else None, POSTER.format(imdb_id=imdb_id))
+
+
+def _pick(metas: list[Any], title: str, year: str | None) -> str | None:
+    """The best match: the year decides (it may differ by one between countries), then the same title.
+
+    Otherwise the first one is taken: the search sorts by relevance and the title may be a translation.
+    """
+    ranked = []
+    for index, meta in enumerate(metas[:20]):
+        if not isinstance(meta, dict) or not _IMDB_RX.fullmatch(str(meta.get("id"))):
+            continue
+        away = 0
+        if year:
+            released = _YEAR_RX.match(str(meta.get("releaseInfo") or ""))
+            if not released or (away := abs(int(released.group()) - int(year))) > 1:
+                continue
+        other_title = str(meta.get("name") or "").casefold() != title.casefold()
+        ranked.append((away, other_title, index, meta["id"]))
+    return min(ranked)[3] if ranked else None

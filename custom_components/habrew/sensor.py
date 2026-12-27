@@ -1,4 +1,4 @@
-"""Sensors: LG Developer Mode hours left, Samsung active app and playback."""
+"""Sensors: LG Developer Mode hours left, Samsung active app, playback."""
 
 from __future__ import annotations
 
@@ -143,7 +143,15 @@ class PlaybackSensor(_PlaybackEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"title": self._app.title, "detail": self._app.detail, "closed_by": self._app.closed_by}
+        artwork = self._app.artwork
+        return {
+            "title": self._app.title,
+            "detail": self._app.detail,
+            "poster": self._app.poster or (artwork.poster if artwork else None),
+            "backdrop": artwork.backdrop if artwork else None,
+            "imdb_id": artwork.imdb_id if artwork else None,
+            "closed_by": self._app.closed_by,
+        }
 
 
 class LastKeySensor(_PlaybackEntity):

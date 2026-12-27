@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
+import io
+import tarfile
+
 import pytest
 
 from custom_components.habrew.drivers.base import DeviceAuthError, DeviceConnectError, InstallError, LaunchError
 from custom_components.habrew.drivers.webos import (
     WebosDevice,
     fetch_key,
+    inject_playback_ipk,
     load_key,
     parse_remaining,
     read_ipk_metadata,
 )
 from custom_components.habrew.drivers.webos.devmode import DevModeError
+from custom_components.habrew.drivers.webos.ipk import ar_entries
 
 from .mock_webos import PASSPHRASE, SERIAL, TOKEN, MockKeyServer, MockWebosTv, make_ipk, make_key_pem
 
@@ -27,6 +32,32 @@ async def webos_tv(socket_enabled):
 
 def _device(tv: MockWebosTv, pem: str | None = None, passphrase: str = PASSPHRASE) -> WebosDevice:
     return WebosDevice("127.0.0.1", pem or tv.key_pem, passphrase, port=tv.port)
+
+
+def test_inject_playback() -> None:
+    page = b'<!DOCTYPE html>\n<html><head>\n<script src="app.js"></script></head></html>'
+    original = make_ipk(page=page)
+    package = inject_playback_ipk(original, "http://192.168.1.2/api/webhook/abc")
+    package = inject_playback_ipk(package, "http://192.168.1.2/api/webhook/def")
+    assert read_ipk_metadata(package) == read_ipk_metadata(original)
+
+    def files(ipk: bytes) -> dict[str, bytes]:
+        [data] = [content for name, _, content in ar_entries(ipk) if name == "data.tar.gz"]
+        with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+            names = [m.name for m in tar.getmembers() if m.isfile()]
+            assert len(names) == len(set(names))
+            return {name: tar.extractfile(name).read() for name in names}
+
+    before, after = files(original), files(package)
+    app = next(name for name in before if name.endswith("index.html")).removesuffix("index.html")
+    script = after.pop(f"{app}habrew-playback.js").decode()
+    assert 'var URL = "http://192.168.1.2/api/webhook/def";' in script
+    changed = after.pop(f"{app}index.html").decode()
+    assert changed.count("habrew-playback.js") == 1
+    assert changed.index("habrew-playback.js") < changed.index("app.js")
+    assert before.pop(f"{app}index.html") == page and after == before
+    with pytest.raises(ValueError, match="<head>"):
+        inject_playback_ipk(make_ipk(), "http://x")
 
 
 def test_read_ipk_metadata() -> None:

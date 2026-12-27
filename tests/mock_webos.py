@@ -47,12 +47,17 @@ def _ar(members: dict[str, bytes]) -> bytes:
     return out
 
 
-def make_ipk(app_id: str = "space.nuvio.webos", version: str = "1.4.4", title: str = "Nuvio TV") -> bytes:
+def make_ipk(
+    app_id: str = "space.nuvio.webos",
+    version: str = "1.4.4",
+    title: str = "Nuvio TV",
+    page: bytes = b"<html></html>",
+) -> bytes:
     control = _tar_gz({"./control": f"Package: {app_id}\nVersion: {version}\nArchitecture: all\n".encode()})
     appinfo = json.dumps({"id": app_id, "version": version, "title": title, "type": "web"}).encode()
     data = _tar_gz(
         {
-            f"./usr/palm/applications/{app_id}/index.html": b"<html></html>",
+            f"./usr/palm/applications/{app_id}/index.html": page,
             f"./usr/palm/applications/{app_id}/appinfo.json": appinfo,
             f"./usr/palm/services/{app_id}.service/services.json": b"{}",
         }

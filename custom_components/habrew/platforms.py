@@ -10,8 +10,8 @@ from homeassistant.helpers.device_registry import DeviceInfo
 
 from .const import CONF_PLATFORM, DOMAIN, PLATFORM_TIZEN, PLATFORM_WEBOS
 from .drivers.base import PackageMetadata
-from .drivers.tizen import TizenApp, read_wgt_metadata
-from .drivers.webos import WebosApp, read_ipk_metadata
+from .drivers.tizen import TizenApp, inject_playback, read_wgt_metadata
+from .drivers.webos import WebosApp, inject_playback_ipk, read_ipk_metadata
 
 
 @dataclass(frozen=True)
@@ -26,6 +26,7 @@ class PlatformSpec:
     needs_certificate: bool
     app_cls: type
     read_metadata: Callable[[bytes], PackageMetadata]
+    inject_playback: Callable[[bytes, str], bytes]  # package, address to report to
     catalog_url: str
     catalog_credit: str
 
@@ -40,6 +41,7 @@ SPECS: dict[str, PlatformSpec] = {
         needs_certificate=True,
         app_cls=TizenApp,
         read_metadata=read_wgt_metadata,
+        inject_playback=inject_playback,
         catalog_url="https://github.com/Apps2Samsung/tizen-community-packages",
         catalog_credit="Apps2Samsung community packages",
     ),
@@ -52,6 +54,7 @@ SPECS: dict[str, PlatformSpec] = {
         needs_certificate=False,
         app_cls=WebosApp,
         read_metadata=read_ipk_metadata,
+        inject_playback=inject_playback_ipk,
         catalog_url="https://repo.webosbrew.org",
         catalog_credit="webOS Homebrew Project repository",
     ),

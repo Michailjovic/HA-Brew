@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Final
 
 DOMAIN: Final = "habrew"
-VERSION: Final = "0.11.0b7"
+VERSION: Final = "0.11.0b8"
 USER_AGENT: Final = f"HA-Brew/{VERSION}"
 
 PLATFORM_TIZEN: Final = "tizen"
@@ -58,8 +58,11 @@ CONF_PIN: Final = "pin"  # stay on one version: PIN_TAG + release tag, or PIN_LO
 PIN_TAG: Final = "tag:"  # a GitHub release
 PIN_LOCAL: Final = "local:"  # the package kept from an earlier install
 
-CONF_PLAYBACK: Final = "playback"  # add the playback reporting script to the package (Samsung)
-PLAYBACK_PACKAGES: Final = ("NuvioTV001",)  # apps known to announce playback through navigator.mediaSession
+CONF_PLAYBACK: Final = "playback"  # add the playback reporting script to the package
+PLAYBACK_PACKAGES: Final = (
+    "NuvioTV001",
+    "space.nuvio.webos",
+)  # apps known to announce playback through navigator.mediaSession
 PLAYBACK_TIMEOUT: Final = 75  # seconds without a report before the app counts as closed (it reports every 25 s)
 
 # LG options

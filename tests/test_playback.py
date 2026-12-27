@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import shutil
 import subprocess
 import zipfile
@@ -12,11 +13,14 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
+import respx
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
+from custom_components.habrew.artwork import BACKDROP, POSTER, SEARCH, ArtworkFinder
 from custom_components.habrew.drivers.base import DeviceConnectError
 from custom_components.habrew.drivers.tizen import inject_playback, playback
 from custom_components.habrew.drivers.tizen.rest import AppStatus
@@ -69,8 +73,16 @@ def test_unknown_start_page() -> None:
         inject_playback(make_wgt(), "http://x")
 
 
-async def test_reports(hass: HomeAssistant, setup, sdbd, hass_ws_client, hass_client_no_auth) -> None:  # noqa: F811
+async def test_reports(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,  # before Home Assistant opens its session
+    setup,  # noqa: F811
+    sdbd,
+    hass_ws_client,
+    hass_client_no_auth,
+) -> None:
     entry, _ = setup
+    aioclient_mock.get(re.compile("^https://v3-cinemeta"), json={"metas": []})
     hass.config.internal_url = "http://192.168.1.2:8123"
     assert hass.states.get(PLAYBACK) is None
     ws = await hass_ws_client(hass)
@@ -188,6 +200,82 @@ async def test_closed_app_and_active_app(hass: HomeAssistant, setup, hass_ws_cli
     assert states() == ("idle", "Nuvio TV")
 
 
+async def test_picture(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    setup,  # noqa: F811
+    hass_ws_client,
+    hass_client,
+) -> None:
+    entry, _ = setup
+    assert (await _enable(hass, await hass_ws_client(hass), entry))["success"]
+    receiver, picture = entry.runtime_data.playback, "image.m70_nuvio_tv_picture"
+    assert hass.states.get(picture).state == "unknown"
+    poster = "https://images.metahub.space/poster/medium/tt0106697/img"
+    wide = BACKDROP.format(imdb_id="tt0106697")
+    aioclient_mock.get(wide, content=b"x")
+
+    async def report(**body) -> dict:
+        receiver.async_report("app1", {"state": "playing", **body})
+        await hass.async_block_till_done(wait_background_tasks=True)
+        return hass.states.get(PLAYBACK).attributes
+
+    attrs = await report(title="Demolition Man", detail="1993", poster=poster)
+    assert (attrs["poster"], attrs["backdrop"], attrs["imdb_id"]) == (poster, wide, "tt0106697")
+    assert aioclient_mock.call_count == 1  # the address of the poster says which film it is
+    changed = hass.states.get(picture).state
+    with respx.mock:
+        respx.get(wide).respond(content=b"wide", headers={"content-type": "image/jpeg"})
+        response = await (await hass_client()).get(hass.states.get(picture).attributes["entity_picture"])
+        assert (response.status, await response.read()) == (200, b"wide")
+    await report(state="paused", title="Demolition Man", detail="1993", poster=poster)
+    assert hass.states.get(picture).state == changed and aioclient_mock.call_count == 1
+
+    # nothing found: the poster of the app
+    aioclient_mock.get(SEARCH.format(kind="movie", title="Home%20video"), json={"metas": []})
+    attrs = await report(title="Home video", poster="https://example.com/p.jpg")
+    assert (attrs["poster"], attrs["backdrop"]) == ("https://example.com/p.jpg", None)
+    attrs = await report(title="Home video", poster="http://192.168.1.1/reboot")
+    assert attrs["poster"] is None  # never makes Home Assistant ask a device in the network
+    receiver.async_report("app1", {"state": "off", "closed_by": "exit"})
+    assert hass.states.get(picture).state == "unknown"
+    assert hass.states.get(PLAYBACK).attributes["backdrop"] is None
+
+
+async def test_artwork_finder(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    def meta(imdb_id: str, name: str, year: str | None) -> dict:
+        return {"id": imdb_id, "name": name, "releaseInfo": year}
+
+    finder = ArtworkFinder(hass)
+    films = [meta("tt4961612", "Demolition Man", "1975"), meta("kitsu:1", "Demolition Man", "1993")]
+    films += [meta("tt0000001", "Other", "1993"), meta("tt0106697", "Demolition Man", "1993"), "nonsense"]
+    aioclient_mock.get(SEARCH.format(kind="movie", title="Demolition%20Man"), json={"metas": films})
+    aioclient_mock.get(BACKDROP.format(imdb_id="tt0106697"))
+    found = await finder.async_find("Demolition Man", "1993", None)
+    assert (found.imdb_id, found.backdrop) == ("tt0106697", BACKDROP.format(imdb_id="tt0106697"))
+    calls = aioclient_mock.call_count
+    assert await finder.async_find("Demolition Man", "1993", None) is found
+    assert aioclient_mock.call_count == calls
+    assert await finder.async_find("Demolition Man", "2050", None) is None
+
+    # a translated title: the year is the only check; a year off by one is the same film
+    aioclient_mock.get(
+        SEARCH.format(kind="movie", title="Pel%C3%AD%C5%A1ky"), json={"metas": [meta("tt0167331", "Cosy Dens", "1999")]}
+    )
+    aioclient_mock.get(BACKDROP.format(imdb_id="tt0167331"), status=404)
+    found = await finder.async_find("Pelíšky", "1998", None)
+    assert (found.backdrop, found.poster) == (None, POSTER.format(imdb_id="tt0167331"))
+
+    # episodes are looked up as a series; an error is not remembered
+    series = SEARCH.format(kind="series", title="Show")
+    aioclient_mock.get(series, status=503)
+    assert await finder.async_find("Show", "S1:E2 – Pilot", None) is None
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(series, json={"metas": [meta("tt0903747", "Show", "2008–2013")]})
+    aioclient_mock.get(BACKDROP.format(imdb_id="tt0903747"))
+    assert (await finder.async_find("Show", "S1:E3", None)).imdb_id == "tt0903747"
+
+
 async def test_off_by_default(hass: HomeAssistant, setup, sdbd) -> None:  # noqa: F811
     await hass.services.async_call("update", "install", {"entity_id": "update.m70_nuvio_tv"}, blocking=True)
     with zipfile.ZipFile(io.BytesIO(sdbd.pushed)) as zf:
@@ -203,6 +291,7 @@ def test_script(mode: str) -> None:
     assert [r["state"] for r in out["start"]] == ["idle"] and "key_age" in out["start"][0]
     assert len(out["idle"]) == 2 and all("key_age" not in r for r in out["idle"])  # heartbeat only
     assert [(r["state"], r["title"], r["detail"]) for r in out["playing"]] == [("playing", "Show", "S1:E2")]
+    assert out["playing"][0]["poster"] == "https://x/p.jpg" and out["idle"][0]["poster"] == ""
     assert 1 <= len(out["keys"]) <= 3 and "key_age" in out["keys"][0]  # many presses, few reports
     assert [r["state"] for r in out["paused"]] == ["paused"]
     assert out["offline"] == []
