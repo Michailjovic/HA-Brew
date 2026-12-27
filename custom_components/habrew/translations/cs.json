@@ -2,6 +2,14 @@
   "config": {
     "step": {
       "user": {
+        "title": "Co chceš přidat?",
+        "description": "**Televize:** aplikace, aktualizace a další.\n\n**Projektor nebo jiný přehrávač:** široký obrázek filmu pro dashboard z přehrávače, který už v Home Assistantu máš.",
+        "menu_options": {
+          "tv": "Televize (Samsung, LG)",
+          "player": "Projektor nebo jiný přehrávač (jen obrázek)"
+        }
+      },
+      "tv": {
         "title": "Přidat televizi",
         "description": "**Samsung:** na televizi zapni Developer Mode, nastav **Host PC IP** na IP adresu tohoto Home Assistantu a televizi restartuj.\n\n**LG:** nainstaluj z LG Content Store aplikaci **Developer Mode**, přihlas se vývojářským účtem LG a zapni **Dev Mode Status**.",
         "data": {
@@ -11,6 +19,17 @@
         },
         "data_description": {
           "host": "Televize musí být zapnutá a v Developer Mode."
+        }
+      },
+      "player": {
+        "title": "Projektor nebo jiný přehrávač",
+        "description": "Některé aplikace, třeba Nuvio na projektoru s Android TV, posílají jen plakát na výšku. HA-Brew k filmu najde široký obrázek (16:9) a vytvoří pro něj entitu obrázku. Obrázky, které na výšku nejsou (YouTube, Stremio), předá beze změny.",
+        "data": {
+          "source_entity": "Přehrávač",
+          "name": "Název (nepovinné)"
+        },
+        "data_description": {
+          "source_entity": "Ten, který ukazuje název a obrázek filmu, obvykle z Google Cast."
         }
       },
       "webos": {
@@ -37,7 +56,8 @@
     "abort": {
       "already_configured": "Tato televize už je přidaná.",
       "reauth_successful": "Klíč byl aktualizován.",
-      "wrong_tv": "Tohle je jiná televize (nesedí sériové číslo)."
+      "wrong_tv": "Tohle je jiná televize (nesedí sériové číslo).",
+      "player_configured": "Tento přehrávač už je přidaný."
     }
   },
   "config_subentries": {
@@ -417,6 +437,9 @@
     "image": {
       "picture": {
         "name": "{app} – obrázek"
+      },
+      "player_picture": {
+        "name": "Obrázek"
       }
     }
   }

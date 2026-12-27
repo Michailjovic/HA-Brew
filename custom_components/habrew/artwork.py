@@ -7,6 +7,7 @@ Stremio; it finds many translated titles as well and needs no key.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from dataclasses import dataclass
@@ -24,11 +25,14 @@ META = "https://v3-cinemeta.strem.io/meta/{kind}/{imdb_id}.json"
 BACKDROP = "https://images.metahub.space/background/medium/{imdb_id}/img"
 POSTER = "https://images.metahub.space/poster/medium/{imdb_id}/img"
 MAX_CACHE = 100
+MAX_COMPARED = 5  # films whose length is looked up when the year is not known
+LENGTH_TOLERANCE = 8  # minutes; PAL versions are 4 % shorter
 
 _METAHUB_RX = re.compile(r"^https://[^/]*metahub\.space/.*?/(tt\d{5,10})(?:/|$)")
 _IMDB_RX = re.compile(r"tt\d{5,10}")
 _EPISODE_RX = re.compile(r"S\d+:E\d+")
 _YEAR_RX = re.compile(r"(?:19|20)\d\d")
+_LENGTH_RX = re.compile(r"(?:(?P<hours>\d+) ?h)? ?(?:(?P<minutes>\d+) ?m)?")  # "94 min", "1h34min"
 
 
 @dataclass(frozen=True)
@@ -69,19 +73,27 @@ class ArtworkFinder:
         return detail
 
     async def async_find(
-        self, title: str, detail: str | None, poster: str | None, imdb_id: str | None = None
+        self,
+        title: str,
+        detail: str | None,
+        poster: str | None,
+        imdb_id: str | None = None,
+        minutes: int | None = None,
     ) -> Artwork | None:
-        """``detail`` is the year of a film or "S1:E2 – Title" of an episode. None = not found."""
+        """``detail`` is the year of a film or "S1:E2 – Title" of an episode. None = not found.
+
+        With ``minutes`` a film without a year has to have about this length.
+        """
         kind = "series" if detail and _EPISODE_RX.match(detail) else "movie"
         released = _YEAR_RX.match(detail) if detail and kind == "movie" else None
         year = released.group() if released else None
         if imdb_id is None and (known := _METAHUB_RX.match(poster or "")):
             imdb_id = known.group(1)
-        key = (kind, imdb_id, None) if imdb_id else (kind, title, year)
+        key = (kind, imdb_id, None) if imdb_id else (kind, title, year or (f"{minutes} min" if minutes else None))
         if key in self._cache:
             return self._cache[key]
         try:
-            imdb_id = imdb_id or await self._async_search(kind, title, year)
+            imdb_id = imdb_id or await self._async_search(kind, title, year, minutes)
             artwork = await self._async_pictures(imdb_id) if imdb_id else None
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             _LOGGER.debug("No picture for %s: %s", title, err)
@@ -91,10 +103,36 @@ class ArtworkFinder:
         self._cache[key] = artwork
         return artwork
 
-    async def _async_search(self, kind: str, title: str, year: str | None) -> str | None:
+    async def _async_search(self, kind: str, title: str, year: str | None, minutes: int | None) -> str | None:
         data = await self._async_json(SEARCH.format(kind=kind, title=quote(title, safe="")))
         metas = data.get("metas") if isinstance(data, dict) else None
-        return _pick(metas if isinstance(metas, list) else [], title, year)
+        metas = metas if isinstance(metas, list) else []
+        if kind == "series" or minutes is None:
+            return _pick(metas, title, year)
+        return (year and _pick(metas, title, year)) or await self._async_by_length(metas, title, minutes)
+
+    async def _async_by_length(self, metas: list[Any], title: str, minutes: int) -> str | None:
+        """Films of the same name differ in length. Without a match nothing: a wrong film is worse than none."""
+        films = [m for m in metas if isinstance(m, dict) and _IMDB_RX.fullmatch(str(m.get("id")))]
+        films.sort(key=lambda m: _other_title(m, title))
+        films = films[:MAX_COMPARED]
+        lengths = await asyncio.gather(*(self._async_length(m["id"]) for m in films))
+        ranked = [
+            (_other_title(film, title), away, index, film["id"])
+            for index, (film, length) in enumerate(zip(films, lengths, strict=True))
+            if length is not None and (away := abs(length - minutes)) <= LENGTH_TOLERANCE
+        ]
+        return min(ranked)[3] if ranked else None
+
+    async def _async_length(self, imdb_id: str) -> int | None:
+        try:
+            data = await self._async_json(META.format(kind="movie", imdb_id=imdb_id))
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            _LOGGER.debug("No length of %s: %s", imdb_id, err)
+            return None
+        meta = data.get("meta") if isinstance(data, dict) else None
+        length = _LENGTH_RX.match(str(meta.get("runtime") or "")) if isinstance(meta, dict) else None
+        return int(length["hours"] or 0) * 60 + int(length["minutes"] or 0) or None if length else None
 
     async def _async_json(self, url: str) -> Any:
         async with async_get_clientsession(self._hass).get(url, timeout=TIMEOUT) as resp:
@@ -130,6 +168,10 @@ def _detail(meta: dict[str, Any], season: int | None, episode: int | None) -> st
     return None
 
 
+def _other_title(meta: dict[str, Any], title: str) -> bool:
+    return str(meta.get("name") or "").casefold() != title.casefold()
+
+
 def _pick(metas: list[Any], title: str, year: str | None) -> str | None:
     """The best match: the year decides (it may differ by one between countries), then the same title.
 
@@ -144,6 +186,5 @@ def _pick(metas: list[Any], title: str, year: str | None) -> str | None:
             released = _YEAR_RX.match(str(meta.get("releaseInfo") or ""))
             if not released or (away := abs(int(released.group()) - int(year))) > 1:
                 continue
-        other_title = str(meta.get("name") or "").casefold() != title.casefold()
-        ranked.append((away, other_title, index, meta["id"]))
+        ranked.append((away, _other_title(meta, title), index, meta["id"]))
     return min(ranked)[3] if ranked else None

@@ -32,7 +32,7 @@ from .artwork import Artwork, ArtworkFinder
 from .const import DOMAIN, PLATFORM_WEBOS, STORAGE_VERSION
 from .drivers.base import DeviceError
 from .messages import messages_subentry
-from .platforms import spec_for
+from .platforms import spec_for, tv_entries
 from .playback import STATE_OFF, Playback
 
 if TYPE_CHECKING:
@@ -519,7 +519,7 @@ def webos_entity(hass: HomeAssistant, coordinator: HabrewCoordinator) -> str | N
     host = coordinator.config_entry.data[CONF_HOST]
     entry = next((e for e in entries if e.data.get(CONF_HOST) == host), None)
     if entry is None:  # one uses a name and the other an address; clear only with a single TV
-        own = [e for e in hass.config_entries.async_entries(DOMAIN) if spec_for(e.data).key == PLATFORM_WEBOS]
+        own = [e for e in tv_entries(hass) if spec_for(e.data).key == PLATFORM_WEBOS]
         if len(entries) != 1 or len(own) != 1:
             return None
         entry = entries[0]

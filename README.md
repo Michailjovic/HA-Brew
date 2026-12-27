@@ -65,7 +65,7 @@ Then continue with [Samsung](#3-samsung-tv-step-by-step) or [LG](#4-lg-tv-step-b
 
 ### 3.2 Add the TV to Home Assistant
 
-1. **Settings → Devices & services → Add integration → HA-Brew**.
+1. **Settings → Devices & services → Add integration → HA-Brew → TV**.
 2. Choose **Samsung (Tizen)** and enter the TV's IP address → **Submit**.
 
 If it cannot connect: the TV is off, Developer Mode is off, or Host PC IP is not your Home Assistant's address.
@@ -194,7 +194,7 @@ Root is not needed. Apps installed with Homebrew Channel keep working, and HA-Br
 
 ### 4.2 Add the TV to Home Assistant
 
-1. **Settings → Devices & services → Add integration → HA-Brew**.
+1. **Settings → Devices & services → Add integration → HA-Brew → TV**.
 2. Choose **LG (webOS)**, enter the TV's IP address → **Submit**.
 3. Enter the **passphrase** from the TV → **Submit**.
 4. You can switch **Key Server** off again.
@@ -239,6 +239,16 @@ show_updates: true
 ```
 
 To show only one TV, choose it in the card's visual editor. The card also works for users who are not administrators.
+
+### A wide picture for a projector or another player
+
+Some apps, for example Nuvio on a projector with Android TV, announce only a tall poster of the film. HA-Brew can find a wide one (16:9) for your dashboard; it does not manage apps on such a device.
+
+1. **Settings → Devices & services → Add integration → HA-Brew → Projector or another player**.
+2. Choose the media player that shows the title and picture of the film (usually the one from Google Cast) → **Submit**.
+3. Use the new `image.<name>_picture` on your dashboard.
+
+Pictures that are not tall (YouTube, Stremio) are passed on unchanged. The film is found in Cinemeta, the public database of Stremio, by its title and the year in the name of the file, or by its length. If nothing fits, the poster stays.
 
 ### More LG repositories
 

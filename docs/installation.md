@@ -38,7 +38,7 @@ After the restart there is a **HA-Brew** item in the sidebar (only for administr
 
 ### 2.2 Add the TV to Home Assistant
 
-1. **Settings → Devices & services → + Add integration** → search **HA-Brew**.
+1. **Settings → Devices & services → + Add integration** → search **HA-Brew** → **TV**.
 2. TV type: **Samsung (Tizen)**. Name: optional. Host: the IP address of the TV.
 3. **Submit**. HA-Brew connects to the TV and reads its model and Tizen version.
 
@@ -136,7 +136,7 @@ If you already use Homebrew Channel, this is done; HA-Brew works alongside it.
 ### 3.3 Add the TV to Home Assistant
 
 1. On the TV, in the **Developer Mode** app, switch **Key Server** on. A **passphrase** of 6 characters appears on the screen. Keep the app open.
-2. In Home Assistant: **Settings → Devices & services → + Add integration** → **HA-Brew**.
+2. In Home Assistant: **Settings → Devices & services → + Add integration** → **HA-Brew** → **TV**.
 3. TV type: **LG (webOS)**. Name: optional. Host: the IP address of the TV → **Submit**.
 4. Type the **passphrase** from the TV screen → **Submit**.
 

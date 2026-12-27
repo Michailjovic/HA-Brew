@@ -45,7 +45,7 @@ from .const import (
 from .coordinator import KEEP, HabrewConfigEntry, HabrewCoordinator, get_catalog_client, get_github_client
 from .drivers.tizen import UserSettingsError, validate_settings
 from .github import GitHubError, NoMatchingAsset
-from .platforms import SPECS, spec_for
+from .platforms import SPECS, is_player, spec_for, tv_entries
 from .playback import playback_supported
 from .presets import preset_for_package
 from .stremio import StremioError, get_account, missing
@@ -85,7 +85,7 @@ def async_register(hass: HomeAssistant) -> None:
 
 def _entry(hass: HomeAssistant, entry_id: str) -> HabrewConfigEntry:
     entry = hass.config_entries.async_get_entry(entry_id)
-    if entry is None or entry.domain != DOMAIN:
+    if entry is None or entry.domain != DOMAIN or is_player(entry):
         raise HomeAssistantError(f"Unknown TV {entry_id}")
     return entry
 
@@ -313,7 +313,7 @@ async def _refresh_catalog(client: CatalogClient) -> Catalog | None:
 @websocket_api.websocket_command({vol.Required("type"): "habrew/overview"})
 @websocket_api.async_response
 async def ws_overview(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    entries = hass.config_entries.async_entries(DOMAIN)
+    entries = tv_entries(hass)
     catalogs = {key: await _catalog_or_none(hass, key) for key in {spec_for(e.data).key for e in entries}}
     connection.send_result(
         msg["id"],

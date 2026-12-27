@@ -35,7 +35,7 @@ from .const import (
 )
 from .coordinator import HabrewConfigEntry, HabrewCoordinator, update_extra_repos
 from .drivers.tizen.messages import MESSAGES_ICON
-from .platforms import tv_device_fields
+from .platforms import is_player, tv_device_fields
 
 PLATFORMS: list[Platform] = [
     Platform.UPDATE,
@@ -47,6 +47,7 @@ PLATFORMS: list[Platform] = [
     Platform.IMAGE,
     Platform.MEDIA_PLAYER,
 ]
+PLAYER_PLATFORMS: list[Platform] = [Platform.IMAGE]
 # unique_id suffixes of TV-level entities (everything else is an app subentry id)
 TV_ENTITY_SUFFIXES = {"devmode_remaining", "devmode_extend", "active_app"}
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -80,7 +81,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: HabrewConfigEntry) -> bool:
-    """Set up one TV."""
+    """Set up one TV or another media player."""
+    if is_player(entry):
+        await hass.config_entries.async_forward_entry_setups(entry, PLAYER_PLATFORMS)
+        return True
+
     valid_certs = {s.data[CONF_CERT_ID] for s in entry.subentries.values() if s.subentry_type == SUBENTRY_CERTIFICATE}
     await hass.async_add_executor_job(certificates.remove_orphans, hass, entry.entry_id, valid_certs)
 
@@ -164,6 +169,8 @@ async def _async_reload(hass: HomeAssistant, entry: HabrewConfigEntry) -> None:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: HabrewConfigEntry) -> bool:
+    if is_player(entry):
+        return await hass.config_entries.async_unload_platforms(entry, PLAYER_PLATFORMS)
     if unloaded := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         await entry.runtime_data.async_flush()
     return unloaded

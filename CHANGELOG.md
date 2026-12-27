@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.0b12] - 2026-12-27
+
+### Added
+- **A wide picture for a projector or another player**: *Settings → Devices & services → Add integration → HA-Brew → Projector or another player* and choose its media player, for example the one from Google Cast. Nuvio for Android TV announces only a tall poster; HA-Brew finds the wide picture (16:9) of the same film and shows it in `image.<name>_picture`. Pictures that are not tall (YouTube, Stremio) are passed on unchanged. While nothing plays, the entity is *unknown*.
+  - Films of the same name are told apart by the year in the name of the file, otherwise by their length. When nothing fits, the poster stays. Not tried on a real projector yet.
+
+### Changed
+- Adding HA-Brew asks first whether you add a TV or a projector. For a TV the next step is the same as before.
+
 ## [0.11.0b11] - 2026-12-27
 
 Install Nuvio again on every TV where it reports playback (the round arrow next to the app), so that it gets the new script. Without it there is no position and no control.

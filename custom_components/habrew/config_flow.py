@@ -24,6 +24,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_HOST, CONF_NAME
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     BooleanSelector,
@@ -74,6 +75,7 @@ from .const import (
     CONF_REPO,
     CONF_SERIAL,
     CONF_SOURCE,
+    CONF_SOURCE_ENTITY,
     CONF_SSH_KEY,
     CONF_TURN_OFF,
     CONF_TURN_OFF_ENTITY,
@@ -82,6 +84,7 @@ from .const import (
     CONF_WAKE_TIMEOUT,
     DEFAULT_WAKE_TIMEOUT,
     DOMAIN,
+    PLATFORM_PLAYER,
     PLATFORM_TIZEN,
     PLATFORM_WEBOS,
     PRESET_CUSTOM,
@@ -109,7 +112,7 @@ from .drivers.tizen import (
 from .drivers.webos import WebosDevice, WebosDeviceInfo, fetch_key, load_key
 from .drivers.wol import normalize_mac
 from .github import GitHubError, NoMatchingAsset
-from .platforms import spec_for
+from .platforms import is_player, spec_for, tv_entries
 from .presets import PRESETS, presets_for
 
 _LOGGER = logging.getLogger(__name__)
@@ -149,6 +152,32 @@ class HabrewConfigFlow(ConfigFlow, domain=DOMAIN):
         self._name = ""
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self.async_show_menu(step_id="user", menu_options=["tv", "player"])
+
+    async def async_step_player(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Another media player, for example a projector: HA-Brew only finds wide pictures for it."""
+        if user_input is not None:
+            entity_id = user_input[CONF_SOURCE_ENTITY]
+            known = er.async_get(self.hass).async_get(entity_id)
+            source = known.id if known else entity_id
+            await self.async_set_unique_id(f"{PLATFORM_PLAYER}_{source}")
+            self._abort_if_unique_id_configured(error="player_configured")
+            state = self.hass.states.get(entity_id)
+            return self.async_create_entry(
+                title=(user_input.get(CONF_NAME) or "").strip() or (state.name if state else entity_id),
+                data={CONF_PLATFORM: PLATFORM_PLAYER, CONF_SOURCE_ENTITY: source},
+            )
+        return self.async_show_form(
+            step_id="player",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_SOURCE_ENTITY): EntitySelector(EntitySelectorConfig(domain="media_player")),
+                    vol.Optional(CONF_NAME): str,
+                }
+            ),
+        )
+
+    async def async_step_tv(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None and user_input.get(CONF_PLATFORM) == PLATFORM_WEBOS:
             self._host = user_input[CONF_HOST].strip()
@@ -190,7 +219,7 @@ class HabrewConfigFlow(ConfigFlow, domain=DOMAIN):
             }
         )
         return self.async_show_form(
-            step_id="user",
+            step_id="tv",
             data_schema=self.add_suggested_values_to_schema(schema, user_input),
             errors=errors,
         )
@@ -263,7 +292,14 @@ class HabrewConfigFlow(ConfigFlow, domain=DOMAIN):
 
     @classmethod
     @callback
+    def async_supports_options_flow(cls, config_entry: ConfigEntry) -> bool:
+        return not is_player(config_entry)
+
+    @classmethod
+    @callback
     def async_get_supported_subentry_types(cls, config_entry: ConfigEntry) -> dict[str, type[ConfigSubentryFlow]]:
+        if is_player(config_entry):
+            return {}
         if not spec_for(config_entry.data).needs_certificate:
             return {SUBENTRY_APP: AppSubentryFlow}
         return {
@@ -434,11 +470,7 @@ class CertificateSubentryFlow(ConfigSubentryFlow):
     def _known_duids(self) -> list[str]:
         """DUIDs of every Samsung TV in HA-Brew: one certificate then works on all of them."""
         duids = [self._get_entry().data.get("duid", "")]
-        duids += [
-            e.data.get("duid", "")
-            for e in self.hass.config_entries.async_entries(DOMAIN)
-            if spec_for(e.data).needs_certificate
-        ]
+        duids += [e.data.get("duid", "") for e in tv_entries(self.hass) if spec_for(e.data).needs_certificate]
         return [d for d in dict.fromkeys(duids) if d]
 
     async def async_step_samsung(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:

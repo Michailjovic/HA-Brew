@@ -106,7 +106,7 @@ from .drivers.webos import DevModeError, WebosDevice, check_session, reset_sessi
 from .drivers.wol import send_magic_packet
 from .github import GitHubClient, GitHubError, ReleaseAsset
 from .messages import TvMessages
-from .platforms import PlatformSpec, spec_for
+from .platforms import PlatformSpec, spec_for, tv_entries
 from .playback import PlaybackReceiver, playback_supported, playback_url
 from .stremio import StremioWatch
 
@@ -209,7 +209,7 @@ def update_extra_repos(hass: HomeAssistant) -> None:
     """Collect the additional LG repositories of all TVs into the shared catalog."""
     urls = [
         url
-        for entry in hass.config_entries.async_entries(DOMAIN)
+        for entry in tv_entries(hass)
         if spec_for(entry.data).key == PLATFORM_WEBOS
         for url in entry.options.get(CONF_EXTRA_REPOS) or []
     ]

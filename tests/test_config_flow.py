@@ -30,6 +30,8 @@ def no_setup():
 
 async def test_user_flow(hass: HomeAssistant) -> None:
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "tv"})
     assert result["type"] is FlowResultType.FORM
     with patch(
         "custom_components.habrew.config_flow.TizenDevice.get_info",

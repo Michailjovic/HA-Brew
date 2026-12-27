@@ -104,6 +104,7 @@ def no_setup():
 async def test_config_flow_webos(hass: HomeAssistant, no_setup) -> None:
     pem = make_key_pem()
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "tv"})
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"platform": "webos", "host": "192.168.1.53"}
     )

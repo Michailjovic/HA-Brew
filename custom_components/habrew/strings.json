@@ -2,6 +2,14 @@
   "config": {
     "step": {
       "user": {
+        "title": "What do you want to add?",
+        "description": "**TV:** apps, updates and more.\n\n**Projector or another player:** a wide picture of the film for your dashboard, made from a media player you already have in Home Assistant.",
+        "menu_options": {
+          "tv": "TV (Samsung, LG)",
+          "player": "Projector or another player (picture only)"
+        }
+      },
+      "tv": {
         "title": "Add a TV",
         "description": "**Samsung:** enable Developer Mode on the TV, set its **Host PC IP** to the IP address of this Home Assistant and restart the TV.\n\n**LG:** install the **Developer Mode** app from the LG Content Store, sign in with an LG developer account and turn **Dev Mode Status** on.",
         "data": {
@@ -11,6 +19,17 @@
         },
         "data_description": {
           "host": "The TV must be on and in Developer Mode."
+        }
+      },
+      "player": {
+        "title": "Projector or another player",
+        "description": "Some apps, for example Nuvio on a projector with Android TV, announce only a tall poster. HA-Brew finds a wide picture (16:9) of the same film and creates an image entity with it. Pictures that are not tall (YouTube, Stremio) are passed on unchanged.",
+        "data": {
+          "source_entity": "Media player",
+          "name": "Name (optional)"
+        },
+        "data_description": {
+          "source_entity": "The one that shows the title and picture of the film, usually the one from Google Cast."
         }
       },
       "webos": {
@@ -37,7 +56,8 @@
     "abort": {
       "already_configured": "This TV is already configured.",
       "reauth_successful": "The key was updated.",
-      "wrong_tv": "This is a different TV (serial number does not match)."
+      "wrong_tv": "This is a different TV (serial number does not match).",
+      "player_configured": "This media player is already added."
     }
   },
   "config_subentries": {
@@ -417,6 +437,9 @@
     "image": {
       "picture": {
         "name": "{app} picture"
+      },
+      "player_picture": {
+        "name": "Picture"
       }
     }
   }

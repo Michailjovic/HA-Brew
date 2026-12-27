@@ -8,8 +8,9 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .coordinator import HabrewConfigEntry, HabrewCoordinator
-from .platforms import tv_device_info
+from .platforms import is_player, tv_device_info
 from .playback import Playback, PlaybackReceiver
+from .player import PlayerImage
 from .stremio import StremioWatch
 
 PARALLEL_UPDATES = 0
@@ -18,6 +19,9 @@ PARALLEL_UPDATES = 0
 async def async_setup_entry(
     hass: HomeAssistant, entry: HabrewConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
+    if is_player(entry):
+        async_add_entities([PlayerImage(hass, entry)])
+        return
     coordinator = entry.runtime_data
     async_add_entities(
         PlaybackImage(hass, coordinator, coordinator.playback, app, sid, coordinator.app_subentries[sid].title)
