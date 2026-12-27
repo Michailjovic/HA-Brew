@@ -102,7 +102,7 @@ class SoundModeSelect(SelectEntity):
 
     @property
     def current_option(self) -> str | None:
-        return self._receiver.mode if self._receiver.mode in self._receiver.modes else None
+        return self._receiver.selected
 
     async def async_select_option(self, option: str) -> None:
         if not await self._receiver.async_select_mode(option):

@@ -259,6 +259,14 @@ TVs and projectors often turn surround sound of their own apps into stereo, and 
 
 You get the sensors **Input signal** (`PCM 2.0`, `DTS-HD MA 7.1`, ...), **Sound mode** and **Active speakers**. **Sound mode** is also a list to choose from, with the modes the receiver offers for the signal that plays now. HA-Brew controls nothing else on the receiver.
 
+The panel **HA-Brew** and the dashboard card **HA-Brew: sound mode** explain each mode and mark the one recommended for films:
+
+```yaml
+type: custom:ha-brew-sound-card
+entity: select.my_receiver_sound_mode   # optional
+show_others: true                       # explain the modes that are not offered now as well
+```
+
 ### More LG repositories
 
 *Settings → Devices & services → HA-Brew → Configure* (LG TV) → **Additional repositories**: the address of an `apps.json` in Homebrew Channel format, e.g. `https://raw.githubusercontent.com/NuvioMedia/NuvioTVWebOS/main/webosbrew/apps.json`. Its apps then appear in the catalog. Add only repositories you trust.

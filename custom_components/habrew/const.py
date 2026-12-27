@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Final
 
 DOMAIN: Final = "habrew"
-VERSION: Final = "0.11.0b14"
+VERSION: Final = "0.11.0b15"
 USER_AGENT: Final = f"HA-Brew/{VERSION}"
 
 PLATFORM_TIZEN: Final = "tizen"
@@ -100,6 +100,6 @@ STORAGE_VERSION: Final = 1
 
 PANEL_URL: Final = "ha-brew"
 PANEL_COMPONENT: Final = "ha-brew-panel"
-CARD_FILE: Final = "ha-brew-card.js"
+CARD_FILES: Final = ("ha-brew-card.js", "ha-brew-sound-card.js")
 STATIC_URL: Final = "/habrew_static"
 MESSAGES_ICON_URL: Final = "/habrew_static_messages.png"

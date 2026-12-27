@@ -19,7 +19,7 @@ from homeassistant.helpers.typing import ConfigType
 from . import certificates, messages, samsung_login, stremio, websocket_api
 from .active_app import ActiveAppCoordinator
 from .const import (
-    CARD_FILE,
+    CARD_FILES,
     CONF_CERT_ID,
     CONF_PLAYBACK,
     CONF_SOURCE,
@@ -77,8 +77,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         require_admin=True,
         config={},
     )
-    # the dashboard card is available in the card picker right away, without a dashboard resource
-    add_extra_js_url(hass, f"{STATIC_URL}/{CARD_FILE}?v={VERSION}")
+    # the dashboard cards are available in the card picker right away, without a dashboard resource
+    for card in CARD_FILES:
+        add_extra_js_url(hass, f"{STATIC_URL}/{card}?v={VERSION}")
     return True
 
 

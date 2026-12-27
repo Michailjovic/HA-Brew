@@ -31,7 +31,7 @@ RETRY = (5, 15, 30, 60)  # seconds between attempts; a receiver in deep standby 
 SETTLE = 1.5  # one change comes as several lines, the channels about a second after the format
 MAX_LINE = 1024
 MODE_TIMEOUT = 6  # seconds for one step to another sound mode
-MODE_ASK_EVERY = 0.4  # it reports the new mode by itself only after more than 2 seconds
+MODE_ASK_EVERY = 0.4  # seconds; it reports the new mode by itself only after more than 2
 NEXT_MODE, PREVIOUS_MODE = "MSRIGHT", "MSLEFT"  # go round the offered modes; names are not accepted for all
 
 ASK_MODES = "OPSML ?"
@@ -77,9 +77,11 @@ class Receiver:
         self.lines: dict[str, str] = {}  # the last value of every known line
         self.available = False
         self.modes: list[str] = []  # sound modes offered for this signal, in the order of the receiver
+        self.selected: str | None = None  # one of them; SYSMI may call the same mode differently
         self._new_modes: list[str] = []
+        self._new_selected: str | None = None
         self._writer: asyncio.StreamWriter | None = None
-        self._mode_changed = asyncio.Event()
+        self._list_received = asyncio.Event()
         self._mode_lock = asyncio.Lock()
         self._listeners: list[CALLBACK_TYPE] = []
         self._settle: CALLBACK_TYPE | None = None
@@ -168,6 +170,7 @@ class Receiver:
                 self.available = False
                 self.lines.clear()
                 self.modes = []
+                self.selected = None
                 self._tell()
             await asyncio.sleep(RETRY[min(attempt, len(RETRY) - 1)])
             attempt += 1
@@ -184,25 +187,32 @@ class Receiver:
             return
         self.lines[key] = value
         self.available = True
-        if key == "SYSMI":
-            self._mode_changed.set()
-        elif key in ("SYSDA", "OPINFINS") and self._writer is not None:
-            self._writer.write(f"{ASK_MODES}\r".encode())  # another signal, other modes
+        if key in ("SYSDA", "SYSMI", "OPINFINS"):
+            self._ask_modes()  # another signal has other modes
         self._tell_soon()
+
+    @callback
+    def _ask_modes(self) -> None:
+        if self._writer is not None:
+            self._writer.write(f"{ASK_MODES}\r".encode())
 
     @callback
     def _take_mode(self, text: str) -> None:
         """One line of the list; the last one is END."""
         if text != "END":
-            if text.startswith("01"):
-                self._new_modes = []  # a new list; the end of the previous one was lost
+            if text.startswith("01"):  # a new list; the end of the previous one was lost
+                self._new_modes, self._new_selected = [], None
             if text[:3].isdecimal() and (name := text[3:].strip()):
                 self._new_modes.append(name)
+                if text[2] == "1":
+                    self._new_selected = name
             return
-        modes, self._new_modes = list(dict.fromkeys(self._new_modes)), []
-        if modes != self.modes:
-            self.modes = modes
+        modes, selected = list(dict.fromkeys(self._new_modes)), self._new_selected
+        self._new_modes, self._new_selected = [], None
+        if (modes, selected) != (self.modes, self.selected):
+            self.modes, self.selected = modes, selected
             self._tell_soon()
+        self._list_received.set()
 
     @callback
     def _tell_soon(self) -> None:
@@ -229,30 +239,32 @@ class Receiver:
         """Go to the mode step by step, the shorter way round. False = the receiver did not get there."""
         async with self._mode_lock:
             for _ in range(len(self.modes)):
-                if self.mode == name:
+                if self.selected == name:
                     break
-                if self._writer is None or name not in self.modes or self.mode not in self.modes:
+                if name not in self.modes:
                     return False
-                ahead = (self.modes.index(name) - self.modes.index(self.mode)) % len(self.modes)
-                command = NEXT_MODE if ahead <= len(self.modes) / 2 else PREVIOUS_MODE
-                self._mode_changed.clear()
-                self._writer.write(f"{command}\r".encode())
-                if not await self._async_mode_changed():
+                ahead = 1  # from Direct, which is not in the list
+                if self.selected in self.modes:
+                    ahead = (self.modes.index(name) - self.modes.index(self.selected)) % len(self.modes)
+                if not await self._async_step(NEXT_MODE if ahead <= len(self.modes) / 2 else PREVIOUS_MODE):
                     return False
             self._tell()
-            return self.mode == name
+            return self.selected == name
 
-    async def _async_mode_changed(self) -> bool:
+    async def _async_step(self, command: str) -> bool:
+        """Send the command and ask until another mode is selected."""
+        before = self.selected
+        if self._writer is None:
+            return False
+        self._writer.write(f"{command}\r".encode())
         with contextlib.suppress(TimeoutError):
             async with asyncio.timeout(MODE_TIMEOUT):
-                while self._writer is not None:
-                    with contextlib.suppress(TimeoutError):
-                        async with asyncio.timeout(MODE_ASK_EVERY):
-                            await self._mode_changed.wait()
-                            return True
-                    if self._writer is not None:
-                        self._writer.write(b"SYSMI?\r")
-        return False
+                while self.selected == before and self._writer is not None:
+                    await asyncio.sleep(MODE_ASK_EVERY)
+                    self._list_received.clear()
+                    self._ask_modes()
+                    await self._list_received.wait()
+        return self.selected != before
 
 
 def parse(line: str) -> tuple[str, str] | None:

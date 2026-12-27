@@ -400,6 +400,7 @@ class HaBrewPanel extends HTMLElement {
     this._reinstall = new Set(); // apps the TV refused because of another author certificate
     this._stremio = null; // {code, link} while the user confirms it on Stremio's page
     this._notes = null; // {sub, notes, url, version}
+    this._sound = new Map(); // cards of AV receivers by entity; kept so that they are not drawn again
     this._open = new Set(); // <details> the user opened
     this._filter = { q: "", cat: "", adult: false, root: "", sort: "name" };
     this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
@@ -416,6 +417,7 @@ class HaBrewPanel extends HTMLElement {
       this._timer = setInterval(() => this._load(true), 60000);
       return;
     }
+    for (const card of this._sound.values()) card.hass = hass;
     this._watchStates();
   }
 
@@ -909,6 +911,7 @@ class HaBrewPanel extends HTMLElement {
       </div>
       <div class="content">${this._content()}</div>`;
     for (const el of this.shadowRoot.querySelectorAll(".icon-btn[title]")) el.setAttribute("aria-label", el.title);
+    this._soundCards();
     this._restoreForm(typed);
     if (keep) {
       const el = this.shadowRoot.querySelector(`[data-filter="${keep.f}"]`);
@@ -926,11 +929,28 @@ class HaBrewPanel extends HTMLElement {
   _content() {
     if (!this._overview) return `<div class="empty">${this.t("loading")}</div>`;
     if (!this._overview.tvs.length) {
-      return `<div class="card empty">${this.t("no_tvs")}<br><br><button class="btn primary" data-action="add-tv">${this.t("add_tv")}</button></div>`;
+      return `<div class="card empty">${this.t("no_tvs")}<br><br><button class="btn primary" data-action="add-tv">${this.t("add_tv")}</button></div><div class="sound"></div>`;
     }
     if (this._tab === "catalog") return this._catalogView();
     if (this._tab === "certificates") return this._certView();
-    return this._overview.tvs.map((tv) => this._tvCard(tv)).join("") + this._stremioCard();
+    return this._overview.tvs.map((tv) => this._tvCard(tv)).join("") + this._stremioCard() + `<div class="sound"></div>`;
+  }
+
+  /** AV receivers: the same card as for dashboards, loaded by the integration. */
+  _soundCards() {
+    const place = this.shadowRoot.querySelector(".sound");
+    const Card = customElements.get("ha-brew-sound-card");
+    if (!place || !Card) return;
+    for (const entity of Card.entities(this._hass)) {
+      if (!this._sound.has(entity)) {
+        const card = document.createElement("ha-brew-sound-card");
+        card.setConfig({ entity });
+        this._sound.set(entity, card);
+      }
+      const card = this._sound.get(entity);
+      card.hass = this._hass;
+      place.append(card);
+    }
   }
 
   _stremioCard() {

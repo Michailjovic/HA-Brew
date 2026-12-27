@@ -71,8 +71,6 @@ class MockReceiver:
                     self.mode = self.modes[(self.modes.index(self.mode) + step) % len(self.modes)]
                     if self.reports:
                         self.push(f"SYSMI {self.mode}")
-                elif question == "SYSMI?" and self.answers:
-                    self.push(f"SYSMI {self.mode}")
                 elif question == "OPSML ?" and self.answers:
                     lines = [f"OPSML {i:02}{int(m == self.mode)}{m}" for i, m in enumerate(self.modes, 1)]
                     self.push(*lines, "OPSML END")
@@ -203,10 +201,18 @@ async def test_sound_mode(hass: HomeAssistant, device: MockReceiver, entry: Mock
     with pytest.raises(ServiceValidationError):
         await choose("DTS Neural:X")
 
+    # the CINEMA 60 calls the same mode "Dolby Atmos" and, in the list, "Dolby Atmos/DSurr"
+    device.modes, device.mode = ["Stereo", "Dolby Atmos/DSurr", "Dolby Audio - DD +   + Neural:X"], "Dolby Atmos/DSurr"
+    device.push("SYSDA Dolby Atmos - DD+", "SYSMI Dolby Atmos")
+    await until(hass, SELECT, "Dolby Atmos/DSurr")
+    assert hass.states.get(MODE).state == "Dolby Atmos"
+    assert await choose("Dolby Audio - DD +   + Neural:X") == ["MSRIGHT"]
+    assert await choose("Dolby Atmos/DSurr") == ["MSLEFT"]
+
     device.obeys = False
     with patch.object(receiver, "MODE_TIMEOUT", 0.1), pytest.raises(HomeAssistantError, match="did not switch"):
         await choose("Stereo")
-    assert hass.states.get(SELECT).state == "DTS-HD MSTR"
+    assert hass.states.get(SELECT).state == "Dolby Atmos/DSurr"
 
 
 async def test_connection_lost(hass: HomeAssistant, device: MockReceiver, entry: MockConfigEntry) -> None:

@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.0b15] - 2026-12-27
+
+### Added
+- **Sound modes with explanations**: the HA-Brew panel shows every mode the AV receiver offers for the sound that plays now, says what it does and marks the one recommended for films. Tap a mode to choose it. Below are the other modes, explained as well.
+- The same as a **dashboard card**, *HA-Brew: sound mode* (`custom:ha-brew-sound-card`).
+
+### Fixed
+- With Dolby Atmos the sound mode could not be chosen and the list showed none as selected: the Marantz CINEMA 60 calls the same mode *Dolby Atmos* and *Dolby Atmos/DSurr*.
+
 ## [0.11.0b14] - 2026-12-27
 
 ### Added
