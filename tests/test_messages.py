@@ -370,6 +370,56 @@ async def test_youtube_is_asked_by_home_assistant(hass: HomeAssistant, setup, fa
     assert await watch.async_is_open() is None  # nothing answers
 
 
+async def test_the_tv_is_told_what_is_on_screen(hass: HomeAssistant, setup, hass_ws_client) -> None:  # noqa: F811
+    """An app that comes back from the background does not start, so the TV does not notice it."""
+    entry, _ = setup
+    client = await hass_ws_client(hass)
+    hass.config_entries.async_update_subentry(
+        entry, entry.subentries["app1"], data={**entry.subentries["app1"].data, "playback": True}
+    )
+    await hass.async_block_till_done()
+    sid = (await _add(hass, client, entry))["result"]["subentry_id"]
+    messages, playback = entry.runtime_data.messages, entry.runtime_data.playback
+    info = {"app": None, "return_to_app": True, "on_screen": "HavenHome1.Haven", "shown": None}
+    health = AsyncMock(return_value={"version": "1.2.5", "power_on": info})
+    post = AsyncMock(return_value=(200, ""))
+
+    def told() -> list[str]:
+        calls = [c.args[1]["app"] for c in post.call_args_list if c.args[0] == "/front"]
+        post.reset_mock()
+        return calls
+
+    with patch.object(messages, "async_health", health), patch.object(messages, "_post", post):
+        await messages.async_sync()
+        playback.async_report("app1", {"state": "idle"})
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert told() == []  # returning is turned off
+
+        update = {"type": "habrew/app/update", "entry_id": entry.entry_id, "subentry_id": sid}
+        assert (await _ws(client, **update, power_on_app="app1", return_to_app=True))["success"]
+        assert told() == ["NuvioTV001.NuvioTV"]  # the poll sees that the TV is wrong
+        info["on_screen"] = "NuvioTV001.NuvioTV"
+        await messages.async_sync()
+        assert told() == []
+
+        playback.async_report("app1", {"state": "off", "closed_by": "exit"})
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert told() == []
+        for state in ("idle", "playing", "paused"):  # told once, at once
+            playback.async_report("app1", {"state": state})
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert told() == ["NuvioTV001.NuvioTV"]
+
+        post.side_effect = TimeoutError
+        await messages.async_tell_front("NuvioTV001.NuvioTV")  # quiet
+        post.side_effect = None
+        told()
+        del info["shown"]  # 1.2.4 does not take it
+        info["on_screen"] = "HavenHome1.Haven"
+        await messages.async_sync()
+        assert told() == []
+
+
 async def test_opening_the_app_on_the_tv(tmp_path) -> None:
     """The service on a simulated TV: when it opens the app and, more importantly, when it does not."""
     if shutil.which("node") is None:
@@ -415,6 +465,12 @@ async def test_opening_the_app_on_the_tv(tmp_path) -> None:
         "back: YouTube": [haven],
         "back: YouTube, service restarted meanwhile": [haven],
         "back: YouTube still open": [],
+        "back: from the background": [haven, haven],
+        "back: from the background at once": [haven, haven],
+        "back: from the background, service restarted meanwhile": [haven, haven],
+        "back: from the background, not told": [haven],
+        "back: from the background, then another app": [haven],
+        "back: told about a closed app": [haven],
         "playing": [],
         "paused": [],
         "no video": [],
@@ -423,6 +479,7 @@ async def test_opening_the_app_on_the_tv(tmp_path) -> None:
         "nothing chosen": [],
     }
     assert results["back: another app instead"]["power_on"]["on_screen"] == "bbbbbbbbbb.Tv"
+    assert results["back: told about a closed app"]["power_on"]["on_screen"] == haven
     assert results["back: app closed"]["power_on"]["result"]["reason"] == "closed"
     states = {name: results[name]["power_on"]["playback"]["state"] for name in ("playing", "paused", "no video")}
     assert states == {"playing": "playing", "paused": "paused", "no video": "none"}

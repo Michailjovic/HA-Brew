@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.0b16] - 2026-12-27
+
+Samsung: after updating HA-Brew, update the app *HA-Brew Messages* on the TV as well (1.2.5).
+
+### Fixed
+- *Return to it when another app closes* did nothing after an app that was opened again from the background, for example Nuvio that stayed open while the TV was off. The TV does not say that such an app came back on screen, so Home Assistant passes it on: at once for apps that report playback (Nuvio), for Stremio as soon as a film plays.
+
 ## [0.11.0b15] - 2026-12-27
 
 ### Added

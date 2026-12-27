@@ -359,7 +359,9 @@ async def test_errors(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) 
 async def test_samsung_look(hass: HomeAssistant, account) -> None:
     own = {"n": "NuvioTV001.NuvioTV", "h": "HavenHome1.Haven"}
     status = AsyncMock(return_value=AppStatus("x", True, False))
-    messages = SimpleNamespace(async_health=AsyncMock(), rest=SimpleNamespace(app_status=status))
+    messages = SimpleNamespace(
+        async_health=AsyncMock(), async_tell_front=AsyncMock(), rest=SimpleNamespace(app_status=status)
+    )
     coordinator = SimpleNamespace(
         is_webos=False,
         active_apps=SimpleNamespace(data=SimpleNamespace(reachable=True)),
@@ -377,7 +379,9 @@ async def test_samsung_look(hass: HomeAssistant, account) -> None:
     assert await look("IkWsFHtOY9.Stremio", "playing") == "playing"
     assert await look("IkWsFHtOY9.Stremio", "none") == "idle"
     assert await look("IkWsFHtOY9.Stremio", None) == "open"  # no known decoder
+    assert not messages.async_tell_front.called
     assert await look("HavenHome1.Haven", "playing") == "playing"  # opened again from the background
+    messages.async_tell_front.assert_awaited_once_with("IkWsFHtOY9.Stremio")
     assert await look("HavenHome1.Haven", "none") == "off"
     assert await look(None, "none") == "idle"
     assert await look("YouTube", "playing") == "off"

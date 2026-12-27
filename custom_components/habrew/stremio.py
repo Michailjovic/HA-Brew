@@ -374,7 +374,11 @@ class StremioWatch:
             return None
         if status is None or not status.running:
             return STATE_OFF
-        return plays if front is None or plays in (PLAYING, PAUSED) else STATE_OFF
+        if plays in (PLAYING, PAUSED):
+            if front is not None:  # tell the TV, so that it returns to the chosen app after Stremio as well
+                await coordinator.messages.async_tell_front(SAMSUNG_APP)
+            return plays
+        return plays if front is None else STATE_OFF
 
     # ------------------------------------------------------------------ what the account says
 

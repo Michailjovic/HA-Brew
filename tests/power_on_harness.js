@@ -162,6 +162,14 @@ async function scenario(name, run, keep = false) {
   await scenario("back: YouTube", async () => { await youtube(true); await youtube(false); }, true);
   await scenario("back: YouTube, service restarted meanwhile", async () => { await youtube(true); stopService(); await wait(5); startService(); await wait(10); await youtube(false); }, true);
   await scenario("back: YouTube still open", async () => { await youtube(true); stopService(); await wait(5); startService(); await wait(20); }, true);
+  const front = (app) => call("POST", "/front", { app });
+  const asleep = async (seconds) => { tv.power = "standby"; await wait(10); tv.power = "on"; await wait(seconds); };
+  await scenario("back: from the background", async () => { tv.running.add(NUVIO); await asleep(12); await front(NUVIO); await wait(8); tv.running.delete(NUVIO); await wait(12); });
+  await scenario("back: from the background at once", async () => { tv.running.add(NUVIO); await asleep(0); while (tv.launches.length < 1) await wait(0.25); await front(NUVIO); await wait(12); tv.running.delete(NUVIO); await wait(12); });
+  await scenario("back: from the background, service restarted meanwhile", async () => { tv.running.add(NUVIO); await asleep(12); await front(NUVIO); await wait(8); stopService(); await wait(10); startService(); await wait(5); tv.running.delete(NUVIO); await wait(12); });
+  await scenario("back: from the background, not told", async () => { tv.running.add(NUVIO); await asleep(12); tv.running.delete(NUVIO); await wait(12); });
+  await scenario("back: from the background, then another app", async () => { tv.running.add(NUVIO); await asleep(12); await front(NUVIO); await wait(8); await open("gggggggggg.App"); tv.running.delete(NUVIO); await wait(12); });
+  await scenario("back: told about a closed app", async () => { await asleep(12); await front("hhhhhhhhhh.Gone"); await wait(12); });
   await scenario("playing", async () => { tv.playing = true; await wait(6); }, true);
   await scenario("paused", async () => { tv.paused = true; await wait(6); }, true);
   await scenario("no video", async () => { await wait(6); }, true);

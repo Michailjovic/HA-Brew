@@ -120,6 +120,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: HabrewConfigEntry) -> bo
     if messages.messages_subentry(coordinator) is not None:
         entry.async_on_unload(await messages.async_setup_action(hass, coordinator))
         entry.async_on_unload(coordinator.messages.youtube.async_start())
+        entry.async_on_unload(coordinator.messages.async_start())
     if stremio.stremio_wanted(hass, coordinator):
         entry.async_on_unload(coordinator.stremio.async_start())
     entry.async_on_unload(

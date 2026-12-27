@@ -17,7 +17,7 @@ import aiohttp
 from homeassistant.components.notify import ATTR_DATA, ATTR_TITLE, BaseNotificationService
 from homeassistant.components.notify import DOMAIN as NOTIFY_DOMAIN
 from homeassistant.const import CONF_HOST
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import slugify
@@ -63,6 +63,8 @@ class TvMessages:
         self._syncing = False
         self.wants_youtube = False  # the app on the TV takes the answer (1.2.3 or newer)
         self.youtube = YoutubeWatch(hass, coordinator)
+        self._takes_front = False  # 1.2.5 or newer
+        self._front: str | None = None  # app subentry id that reported last that it is on screen
 
     def _url(self, path: str) -> str:
         return f"http://{self.coordinator.config_entry.data[CONF_HOST]}:{MESSAGES_PORT}{path}"
@@ -166,6 +168,10 @@ class TvMessages:
         self.wants_youtube = "youtube_open" in info
         if self.wants_youtube and info["youtube_open"] != self.youtube.told:
             self.youtube.told = None  # the TV restarted the app, tell it again
+        self._takes_front = "shown" in info
+        front = self._reported_front()
+        if front is not None and front != info.get("on_screen"):
+            await self.async_tell_front(front)  # the first try got lost, or the TV restarted the app
         wanted = self._wanted()
         if "return_to_app" not in info:  # version 1.1.0
             if raise_errors and self.coordinator.return_to_app:
@@ -185,6 +191,39 @@ class TvMessages:
             info = (await self.async_health() or {}).get("power_on") or info
         # what changes all the time would only write new states
         return {key: info.get(key) for key in ("app", "return_to_app", "saved", "tracking", "result")}
+
+    # ------------------------------------------------------------------ which app is on screen
+    #
+    # The TV does not tell its apps. The one on the TV takes the app that started last for the one on screen,
+    # which is wrong for an app that comes back from the background: leaving it would not return to the chosen one.
+
+    @callback
+    def async_start(self) -> CALLBACK_TYPE:
+        return self.coordinator.playback.async_add_listener(self._async_playback_changed)
+
+    def _reported_front(self) -> str | None:
+        sid = self.coordinator.playback.on_screen()
+        return self.coordinator.app_id(sid) if sid else None
+
+    @callback
+    def _async_playback_changed(self) -> None:
+        front = self._reported_front()
+        if front == self._front:
+            return
+        self._front = front
+        if front is not None and self._takes_front:
+            self.coordinator.config_entry.async_create_background_task(
+                self.hass, self.async_tell_front(front), f"{DOMAIN} messages front"
+            )
+
+    async def async_tell_front(self, app_id: str) -> None:
+        """Quiet when it fails: the next poll of the TV tries again."""
+        if not (self._takes_front and self.coordinator.return_to_app):
+            return
+        try:
+            await self._post("/front", {"app": app_id})
+        except (aiohttp.ClientError, TimeoutError) as err:
+            _LOGGER.debug("The app on screen could not be sent to the TV: %s", err)
 
     async def async_tell_youtube(self, is_open: bool) -> bool:
         """Whether the app on the TV took it."""

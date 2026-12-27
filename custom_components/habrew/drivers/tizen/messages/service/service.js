@@ -8,6 +8,7 @@
  *   POST /notify  {id, title, message, duration}           needs the header X-HA-Brew-Token
  *   POST /config  {power_on_app, other_apps, return_to_app}  needs the header X-HA-Brew-Token
  *   POST /youtube {open}                                   needs the header X-HA-Brew-Token
+ *   POST /front   {app}                                    needs the header X-HA-Brew-Token
  *   GET  /debug                                            beta only: running apps, activity of the video decoder
  *
  * ES5, no dependencies. The token is written into the package when HA-Brew installs it.
@@ -221,16 +222,19 @@ function judge(now, first) {
 // Closed apps. The TV does not say what is on screen, only which apps run. The app that started last is taken
 // for the one on screen; when it is gone, nothing new started and nothing plays, the home screen is showing.
 // An app left with the Home button keeps running, so the home screen stays reachable that way.
+// An app that comes back from the background does not start: nothing here shows it. Home Assistant often knows
+// (Nuvio reports to it, Stremio plays), so it says which app is on screen: POST /front {app}.
 
 var order = {}; // running app -> number, the highest started last; 1 = in the background
 var numbers = 0;
 var opened = null; // app this service has just opened; it may have been running already
+var shown = null; // app Home Assistant has just seen on screen
 var closed = null; // {app, at}: the app on screen has just closed
 var decoder = null; // {at, lines} of the last look
 
 function forgetApps() {
   order = {};
-  closed = null;
+  shown = closed = null;
 }
 
 function frontApp() {
@@ -367,6 +371,12 @@ function compareApps(now, plays, apps, done) {
     closed = null;
   }
   opened = null;
+  if (shown && apps.indexOf(shown) >= 0) { // after the one this service opened: that is what it corrects
+    if (frontApp() !== shown) log("on screen: " + shown + " (says Home Assistant)");
+    order[shown] = (numbers = Math.max(numbers, 1) + 1);
+    closed = null;
+  }
+  shown = null;
   apps.forEach(function (app) {
     if (order[app]) return;
     order[app] = first ? 1 : (numbers = Math.max(numbers, 1) + 1);
@@ -479,6 +489,7 @@ function remember() {
 
 function open(reason, up) {
   var app = config.app;
+  shown = null;
   function finish(ok, tries, message) {
     opening = false;
     result = { at: new Date().toISOString(), app: app, reason: reason, opened: ok, tries: tries, detail: message || null };
@@ -579,6 +590,7 @@ function health() {
       on_screen: config.back ? frontApp() : null, // the best guess
       playback: playback,
       youtube_open: youtubeOpen,
+      shown: shown, // taken over with the next look
       file: configFile,
       saved: configFile !== null,
       tracking: stateFile !== null,
@@ -612,7 +624,7 @@ function debug(done) {
 function handle(req, res) {
   if (req.method === "GET" && req.url === "/health") return reply(res, 200, health());
   if (req.method === "GET" && req.url === "/debug") return debug(function (data) { reply(res, 200, data); });
-  if (req.method !== "POST" || ["/notify", "/config", "/youtube"].indexOf(req.url) < 0) return reply(res, 404, { error: "not found" });
+  if (req.method !== "POST" || ["/notify", "/config", "/youtube", "/front"].indexOf(req.url) < 0) return reply(res, 404, { error: "not found" });
   if (req.headers["x-ha-brew-token"] !== TOKEN) return reply(res, 403, { error: "wrong token" });
   var body = "";
   req.setEncoding("utf8");
@@ -630,6 +642,11 @@ function handle(req, res) {
     }
     if (req.url === "/youtube") {
       youtubeOpen = data.open === true;
+      return reply(res, 200, { error: null });
+    }
+    if (req.url === "/front") {
+      if (typeof data.app !== "string" || !APP_ID.test(data.app)) return reply(res, 400, { error: "no app" });
+      shown = data.app;
       return reply(res, 200, { error: null });
     }
     var error = notify(data);
