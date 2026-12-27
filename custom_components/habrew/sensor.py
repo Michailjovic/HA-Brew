@@ -6,7 +6,6 @@ from datetime import datetime
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
-from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -15,7 +14,8 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .active_app import ActiveAppCoordinator
 from .coordinator import HabrewConfigEntry, HabrewCoordinator
 from .platforms import tv_device_info
-from .playback import PLAYBACK_STATES
+from .playback import PLAYBACK_STATES, Playback, PlaybackReceiver
+from .stremio import StremioWatch
 
 PARALLEL_UPDATES = 0
 
@@ -28,9 +28,11 @@ async def async_setup_entry(
         async_add_entities([DevModeRemainingSensor(coordinator)])
     elif coordinator.active_apps is not None:
         async_add_entities([ActiveAppSensor(coordinator.active_apps)])
-    for sid in coordinator.playback.apps:
-        subentry = coordinator.app_subentries[sid]
-        async_add_entities([PlaybackSensor(coordinator, subentry), LastKeySensor(coordinator, subentry)])
+    for sid, app in coordinator.playback.apps.items():
+        what = (coordinator, coordinator.playback, app, sid, coordinator.app_subentries[sid].title)
+        async_add_entities([PlaybackSensor(*what), LastKeySensor(*what)])
+    if (stremio := coordinator.stremio).enabled:
+        async_add_entities([PlaybackSensor(coordinator, stremio, stremio.app, "stremio", "Stremio")])
 
 
 class DevModeRemainingSensor(CoordinatorEntity[HabrewCoordinator], SensorEntity):
@@ -112,17 +114,24 @@ class ActiveAppSensor(CoordinatorEntity[ActiveAppCoordinator], SensorEntity):
 
 
 class _PlaybackEntity(SensorEntity):
-    """Pushed by the script HA-Brew added to the app."""
+    """Pushed by the script HA-Brew added to the app, or found out by StremioWatch."""
 
     _attr_has_entity_name = True
     _attr_should_poll = False
 
-    def __init__(self, coordinator: HabrewCoordinator, subentry: ConfigSubentry) -> None:
+    def __init__(
+        self,
+        coordinator: HabrewCoordinator,
+        receiver: PlaybackReceiver | StremioWatch,
+        app: Playback,
+        key: str,
+        title: str,
+    ) -> None:
         entry = coordinator.config_entry
-        self._receiver = coordinator.playback
-        self._app = coordinator.playback.apps[subentry.subentry_id]
-        self._attr_unique_id = f"{entry.entry_id}_{subentry.subentry_id}_{self._attr_translation_key}"
-        self._attr_translation_placeholders = {"app": subentry.title}
+        self._receiver = receiver
+        self._app = app
+        self._attr_unique_id = f"{entry.entry_id}_{key}_{self._attr_translation_key}"
+        self._attr_translation_placeholders = {"app": title}
         self._attr_device_info = tv_device_info(entry)
 
     async def async_added_to_hass(self) -> None:

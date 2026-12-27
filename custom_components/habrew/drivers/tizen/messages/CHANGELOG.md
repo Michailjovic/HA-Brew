@@ -1,3 +1,7 @@
+## 1.2.4
+
+- An app opened within seconds after the chosen one (for example Stremio right after Haven) was not recognized as the one on screen. Leaving it did not return to the chosen app.
+
 ## 1.2.3
 
 - Returns to the chosen app after leaving YouTube too. The TV does not tell its own apps whether YouTube is open, so Home Assistant asks the TV and passes the answer on. For YouTube, Home Assistant has to be running; other apps work without it.

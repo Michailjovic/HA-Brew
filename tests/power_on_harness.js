@@ -152,6 +152,7 @@ async function scenario(name, run, keep = false) {
   const open = async (app) => { tv.running.add(app); await wait(8); };
   await scenario("back: chosen", async () => { tv.running.add(NUVIO); await call("POST", "/config", back); await wait(10); });
   await scenario("back: app closed", async () => { await open("aaaaaaaaaa.Stremio"); tv.playing = true; await wait(20); tv.running.delete("aaaaaaaaaa.Stremio"); await wait(3); tv.playing = false; await wait(12); }, true);
+  await scenario("back: app opened right after the chosen one", async () => { await open("aaaaaaaaaa.Tv"); tv.running.delete("aaaaaaaaaa.Tv"); await wait(5); while (tv.launches.length < 1) await wait(0.5); await open("ffffffffff.Stremio"); tv.running.delete("ffffffffff.Stremio"); await wait(12); }, true);
   await scenario("back: the app itself closed", async () => { tv.running.delete(HAVEN); await wait(15); }, true);
   await scenario("back: another app instead", async () => { await open("aaaaaaaaaa.Stremio"); tv.running.delete("aaaaaaaaaa.Stremio"); await wait(1); await open("bbbbbbbbbb.Tv"); await wait(10); }, true);
   await scenario("back: background app stopped", async () => { tv.running.delete(NUVIO); await wait(15); }, true);

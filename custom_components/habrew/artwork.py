@@ -20,6 +20,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 _LOGGER = logging.getLogger(__name__)
 TIMEOUT = aiohttp.ClientTimeout(total=10)
 SEARCH = "https://v3-cinemeta.strem.io/catalog/{kind}/top/search={title}.json"
+META = "https://v3-cinemeta.strem.io/meta/{kind}/{imdb_id}.json"
 BACKDROP = "https://images.metahub.space/background/medium/{imdb_id}/img"
 POSTER = "https://images.metahub.space/poster/medium/{imdb_id}/img"
 MAX_CACHE = 100
@@ -45,18 +46,42 @@ class ArtworkFinder:
     def __init__(self, hass: HomeAssistant) -> None:
         self._hass = hass
         self._cache: dict[tuple[str, str, str | None], Artwork | None] = {}
+        self._details: dict[tuple[str, int | None, int | None], str | None] = {}
 
-    async def async_find(self, title: str, detail: str | None, poster: str | None) -> Artwork | None:
+    async def async_detail(self, kind: str, imdb_id: str | None, season: int | None, episode: int | None) -> str | None:
+        """The year of a film or "S1:E2 – Title" of an episode, as Nuvio reports them."""
+        number = f"S{season}:E{episode}" if episode is not None else None
+        if imdb_id is None or kind not in ("movie", "series"):
+            return number
+        key = (imdb_id, season, episode)
+        if key in self._details:
+            return self._details[key]
+        try:
+            data = await self._async_json(META.format(kind=kind, imdb_id=imdb_id))
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            _LOGGER.debug("No details of %s: %s", imdb_id, err)
+            return number
+        meta = data.get("meta") if isinstance(data, dict) else None
+        detail = _detail(meta if isinstance(meta, dict) else {}, season, episode) or number
+        while len(self._details) >= MAX_CACHE:
+            self._details.pop(next(iter(self._details)))
+        self._details[key] = detail
+        return detail
+
+    async def async_find(
+        self, title: str, detail: str | None, poster: str | None, imdb_id: str | None = None
+    ) -> Artwork | None:
         """``detail`` is the year of a film or "S1:E2 – Title" of an episode. None = not found."""
         kind = "series" if detail and _EPISODE_RX.match(detail) else "movie"
         released = _YEAR_RX.match(detail) if detail and kind == "movie" else None
         year = released.group() if released else None
-        known = _METAHUB_RX.match(poster or "")
-        key = (kind, known.group(1), None) if known else (kind, title, year)
+        if imdb_id is None and (known := _METAHUB_RX.match(poster or "")):
+            imdb_id = known.group(1)
+        key = (kind, imdb_id, None) if imdb_id else (kind, title, year)
         if key in self._cache:
             return self._cache[key]
         try:
-            imdb_id = known.group(1) if known else await self._async_search(kind, title, year)
+            imdb_id = imdb_id or await self._async_search(kind, title, year)
             artwork = await self._async_pictures(imdb_id) if imdb_id else None
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             _LOGGER.debug("No picture for %s: %s", title, err)
@@ -67,12 +92,14 @@ class ArtworkFinder:
         return artwork
 
     async def _async_search(self, kind: str, title: str, year: str | None) -> str | None:
-        url = SEARCH.format(kind=kind, title=quote(title, safe=""))
-        async with async_get_clientsession(self._hass).get(url, timeout=TIMEOUT) as resp:
-            resp.raise_for_status()
-            data = await resp.json(content_type=None)
+        data = await self._async_json(SEARCH.format(kind=kind, title=quote(title, safe="")))
         metas = data.get("metas") if isinstance(data, dict) else None
         return _pick(metas if isinstance(metas, list) else [], title, year)
+
+    async def _async_json(self, url: str) -> Any:
+        async with async_get_clientsession(self._hass).get(url, timeout=TIMEOUT) as resp:
+            resp.raise_for_status()
+            return await resp.json(content_type=None)
 
     async def _async_pictures(self, imdb_id: str) -> Artwork:
         backdrop = BACKDROP.format(imdb_id=imdb_id)
@@ -81,6 +108,26 @@ class ArtworkFinder:
                 resp.raise_for_status()
             found = resp.status == 200
         return Artwork(imdb_id, backdrop if found else None, POSTER.format(imdb_id=imdb_id))
+
+
+def _detail(meta: dict[str, Any], season: int | None, episode: int | None) -> str | None:
+    if episode is None:
+        released = _YEAR_RX.match(str(meta.get("releaseInfo") or meta.get("year") or ""))
+        return released.group() if released else None
+    videos = meta.get("videos")
+    for video in videos if isinstance(videos, list) else []:
+        if (
+            isinstance(video, dict)
+            and video.get("season") == season
+            and episode
+            in (
+                video.get("episode"),
+                video.get("number"),
+            )
+        ):
+            name = str(video.get("name") or video.get("title") or "").strip()[:150]
+            return f"S{season}:E{episode}" + (f" – {name}" if name else "")
+    return None
 
 
 def _pick(metas: list[Any], title: str, year: str | None) -> str | None:

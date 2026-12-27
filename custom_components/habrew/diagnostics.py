@@ -27,6 +27,7 @@ from .const import (
 from .coordinator import HabrewConfigEntry
 from .drivers.base import DeviceError
 from .messages import messages_subentry
+from .stremio import get_account, missing
 
 # keys anywhere in the output whose values identify the user, the TV or unlock it
 TO_REDACT = {
@@ -84,6 +85,12 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: HabrewC
                 "return_to_app": coordinator.return_to_app,
                 "tv": await coordinator.messages.async_health(),
             }
+        out["stremio"] = {
+            "connected": get_account(hass).connected,
+            "missing": missing(hass, coordinator),
+            "state": coordinator.stremio.app.state,
+            "film_known": coordinator.stremio.app.title is not None,
+        }
         out["live"] = await _live(coordinator)
     return async_redact_data(out, TO_REDACT)
 

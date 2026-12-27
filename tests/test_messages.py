@@ -406,6 +406,7 @@ async def test_opening_the_app_on_the_tv(tmp_path) -> None:
         "turned off again": [],
         "back: chosen": [haven],  # the TV was in standby before
         "back: app closed": [haven],
+        "back: app opened right after the chosen one": [haven, haven],
         "back: the app itself closed": [],
         "back: another app instead": [],
         "back: background app stopped": [],

@@ -319,6 +319,10 @@
     "certificate_expired": {
       "title": "Certifikát {certificate} vypršel",
       "description": "Podpisový certifikát **{certificate}** televize {tv} vypršel {date}. Televize může odmítnout aktualizace, které jsou jím podepsané.\n\nVytvořte nový certifikát (*HA-Brew → {tv} → Přidat certifikát*) a v panelu HA-Brew ho vyberte u svých aplikací (ikona tužky). Pokud pak televize aktualizaci odmítne kvůli autorskému certifikátu, panel nabídne odinstalaci a novou instalaci."
+    },
+    "stremio_signed_out": {
+      "title": "Stremio už není připojené",
+      "description": "Stremio ukončilo přihlášení HA-Brew, například protože ses odhlásil na všech zařízeních. Home Assistant dál ví, jestli Stremio přehrává, ale ne co.\n\nPřipoj ho znovu v panelu HA-Brew, část *Stremio* pod televizemi."
     }
   },
   "entity": {

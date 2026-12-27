@@ -1,15 +1,16 @@
-"""Image: wide picture (16:9) of what an app that reports playback is playing."""
+"""Image: wide picture (16:9) of what Nuvio or Stremio is playing."""
 
 from __future__ import annotations
 
 from homeassistant.components.image import ImageEntity
-from homeassistant.config_entries import ConfigSubentry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .coordinator import HabrewConfigEntry, HabrewCoordinator
 from .platforms import tv_device_info
+from .playback import Playback, PlaybackReceiver
+from .stremio import StremioWatch
 
 PARALLEL_UPDATES = 0
 
@@ -19,8 +20,11 @@ async def async_setup_entry(
 ) -> None:
     coordinator = entry.runtime_data
     async_add_entities(
-        PlaybackImage(hass, coordinator, coordinator.app_subentries[sid]) for sid in coordinator.playback.apps
+        PlaybackImage(hass, coordinator, coordinator.playback, app, sid, coordinator.app_subentries[sid].title)
+        for sid, app in coordinator.playback.apps.items()
     )
+    if (stremio := coordinator.stremio).enabled:
+        async_add_entities([PlaybackImage(hass, coordinator, stremio, stremio.app, "stremio", "Stremio")])
 
 
 class PlaybackImage(ImageEntity):
@@ -31,13 +35,21 @@ class PlaybackImage(ImageEntity):
     _attr_translation_key = "picture"
     _attr_image_url = None
 
-    def __init__(self, hass: HomeAssistant, coordinator: HabrewCoordinator, subentry: ConfigSubentry) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        coordinator: HabrewCoordinator,
+        receiver: PlaybackReceiver | StremioWatch,
+        app: Playback,
+        key: str,
+        title: str,
+    ) -> None:
         super().__init__(hass)
         entry = coordinator.config_entry
-        self._receiver = coordinator.playback
-        self._app = coordinator.playback.apps[subentry.subentry_id]
-        self._attr_unique_id = f"{entry.entry_id}_{subentry.subentry_id}_picture"
-        self._attr_translation_placeholders = {"app": subentry.title}
+        self._receiver = receiver
+        self._app = app
+        self._attr_unique_id = f"{entry.entry_id}_{key}_picture"
+        self._attr_translation_placeholders = {"app": title}
         self._attr_device_info = tv_device_info(entry)
 
     async def async_added_to_hass(self) -> None:

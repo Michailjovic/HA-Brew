@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.0b9] - 2026-12-27
+
+Samsung: after updating HA-Brew, update the app *HA-Brew Messages* on the TV as well (1.2.4).
+
+### Added
+- **What Stremio plays, with its picture** (Samsung and LG), also for the official app from the TV's store. In the panel, below your TVs, press *Connect Stremio* and confirm the code on Stremio's page. HA-Brew never sees your password. You get `sensor.<tv>_stremio_playback` (off / idle / playing / paused, with title, year or episode) and `image.<tv>_stremio_picture`.
+  - The state comes from the TV: Samsung needs HA-Brew Messages, LG needs Home Assistant's *LG webOS TV* integration. Not tried on a real LG TV yet.
+  - The film comes from the library of your account on Stremio's servers, read only while Stremio is open on a TV. It usually appears a few seconds after the start; right after another film it can take up to 3 minutes, because Stremio does not write more often.
+  - Two TVs may play different films with one account: each takes the film that was written after playing started there. A phone or computer with the same account can still confuse it for a while.
+
+### Fixed
+- *Return to it when another app closes* did nothing after leaving an app that was opened within seconds after the chosen one, for example Stremio right after Haven.
+
 ## [0.11.0b8] - 2026-12-27
 
 Install Nuvio again on TVs where it reports playback (the round arrow next to the app), so that it gets the new script.

@@ -48,6 +48,7 @@ from .github import GitHubError, NoMatchingAsset
 from .platforms import SPECS, spec_for
 from .playback import playback_supported
 from .presets import preset_for_package
+from .stremio import StremioError, get_account, missing
 
 _LOGGER = logging.getLogger(__name__)
 CATALOG_PATIENCE = 3  # seconds the overview waits for a catalog that was never loaded
@@ -72,6 +73,9 @@ def async_register(hass: HomeAssistant) -> None:
         ws_app_notes,
         ws_install_all,
         ws_messages_test,
+        ws_stremio_link,
+        ws_stremio_read,
+        ws_stremio_disconnect,
     ):
         websocket_api.async_register_command(hass, handler)
 
@@ -271,6 +275,7 @@ def _serialize_entry(hass: HomeAssistant, entry: HabrewConfigEntry, catalog: Cat
         "reachable": bool(data and data.reachable),
         "last_update_success": bool(coordinator and coordinator.last_update_success),
         "wake_method": coordinator.wake_method if coordinator else "none",
+        "stremio_missing": missing(hass, coordinator) if coordinator else None,
         "certificates": certificates,
         "apps": apps,
         "tv_apps": tv_apps,
@@ -311,7 +316,11 @@ async def ws_overview(hass: HomeAssistant, connection: websocket_api.ActiveConne
     entries = hass.config_entries.async_entries(DOMAIN)
     catalogs = {key: await _catalog_or_none(hass, key) for key in {spec_for(e.data).key for e in entries}}
     connection.send_result(
-        msg["id"], {"tvs": [_serialize_entry(hass, e, catalogs[spec_for(e.data).key]) for e in entries]}
+        msg["id"],
+        {
+            "tvs": [_serialize_entry(hass, e, catalogs[spec_for(e.data).key]) for e in entries],
+            "stremio": {"connected": get_account(hass).connected},
+        },
     )
 
 
@@ -745,3 +754,34 @@ async def ws_app_uninstall(
         connection.send_error(msg["id"], err.translation_key or "uninstall_failed", str(err))
         return
     connection.send_result(msg["id"])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "habrew/stremio/link"})
+@websocket_api.async_response
+async def ws_stremio_link(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """A code to confirm on Stremio's page. No password goes through Home Assistant."""
+    try:
+        connection.send_result(msg["id"], await get_account(hass).async_create_link())
+    except StremioError as err:
+        connection.send_error(msg["id"], "stremio", str(err))
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "habrew/stremio/read", vol.Required("code"): str})
+@websocket_api.async_response
+async def ws_stremio_read(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    try:
+        connection.send_result(msg["id"], {"connected": await get_account(hass).async_read_link(msg["code"])})
+    except StremioError as err:
+        connection.send_error(msg["id"], "stremio", str(err))
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command({vol.Required("type"): "habrew/stremio/disconnect"})
+@websocket_api.async_response
+async def ws_stremio_disconnect(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    await get_account(hass).async_disconnect()
+    connection.send_result(msg["id"], {"connected": False})

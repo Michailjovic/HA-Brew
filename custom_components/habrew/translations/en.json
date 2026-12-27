@@ -319,6 +319,10 @@
     "certificate_expired": {
       "title": "Certificate {certificate} has expired",
       "description": "The signing certificate **{certificate}** of {tv} expired on {date}. The TV may refuse updates signed with it.\n\nCreate a new certificate (*HA-Brew → {tv} → Add certificate*) and select it for your apps in the HA-Brew panel (pencil icon). If the TV then refuses an update because of the author certificate, the panel offers to uninstall the app and install it again."
+    },
+    "stremio_signed_out": {
+      "title": "Stremio is not connected any more",
+      "description": "Stremio ended the sign-in of HA-Brew, for example because you signed out on all devices. Home Assistant still knows whether Stremio plays, but not what.\n\nConnect it again in the HA-Brew panel, under *Stremio* below your TVs."
     }
   },
   "entity": {

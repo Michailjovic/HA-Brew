@@ -361,6 +361,12 @@ function compareApps(now, plays, apps, done) {
     for (var other in order) order[other] = 1;
     closed = front === config.app ? null : { app: front, at: now.mono };
   }
+  if (opened && apps.indexOf(opened) >= 0) { // before the others: what started since then is in front of it
+    if (!order[opened] && !first) log("started: " + opened);
+    order[opened] = (numbers = Math.max(numbers, 1) + 1);
+    closed = null;
+  }
+  opened = null;
   apps.forEach(function (app) {
     if (order[app]) return;
     order[app] = first ? 1 : (numbers = Math.max(numbers, 1) + 1);
@@ -368,8 +374,6 @@ function compareApps(now, plays, apps, done) {
     log("started: " + app);
     closed = null;
   });
-  if (opened && order[opened]) order[opened] = (numbers = Math.max(numbers, 1) + 1);
-  opened = null;
   if (!closed || now.mono - closed.at < CFG.settle) return done(false);
   if (plays && now.mono - closed.at < CFG.settle + CFG.fade) return done(false);
   if (plays) log("not opening an app: something plays");

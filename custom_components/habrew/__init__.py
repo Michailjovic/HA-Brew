@@ -16,7 +16,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers import translation
 from homeassistant.helpers.typing import ConfigType
 
-from . import certificates, messages, samsung_login, websocket_api
+from . import certificates, messages, samsung_login, stremio, websocket_api
 from .active_app import ActiveAppCoordinator
 from .const import (
     CARD_FILE,
@@ -53,6 +53,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register the WebSocket API, the Samsung sign-in relay and the sidebar panel."""
+    await stremio.async_setup_account(hass)
     websocket_api.async_register(hass)
     samsung_login.async_register(hass)
     await translation.async_load_integrations(hass, {DOMAIN})
@@ -104,6 +105,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: HabrewConfigEntry) -> bo
     if messages.messages_subentry(coordinator) is not None:
         entry.async_on_unload(await messages.async_setup_action(hass, coordinator))
         entry.async_on_unload(coordinator.messages.youtube.async_start())
+    if stremio.stremio_wanted(hass, coordinator):
+        entry.async_on_unload(coordinator.stremio.async_start())
+    entry.async_on_unload(
+        stremio.get_account(hass).async_add_listener(lambda: hass.async_create_task(_async_reload(hass, entry)))
+    )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     coordinator.resume_turn_off()
@@ -119,6 +125,8 @@ def _async_cleanup_registries(hass: HomeAssistant, entry: HabrewConfigEntry) -> 
     dev_reg = dr.async_get(hass)
     ent_reg = er.async_get(hass)
     known = set(TV_ENTITY_SUFFIXES)
+    if stremio.get_account(hass).connected:
+        known |= {"stremio_playback", "stremio_picture"}
     for sid, sub in entry.subentries.items():
         if sub.subentry_type == SUBENTRY_APP:
             known |= {sid, f"{sid}_launch"}

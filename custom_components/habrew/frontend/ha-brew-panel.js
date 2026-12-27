@@ -172,6 +172,17 @@ const STRINGS = {
     messages_test_text: "Messages from Home Assistant work.",
     messages_sent: "Message sent, look at the TV.",
     messages_no_partner: "None of your certificates has the Partner level. Create one: Add certificate → Samsung account → Partner.",
+    stremio_hint: "Connect your Stremio account and every TV gets a sensor with the film that Stremio plays, and its picture. HA-Brew reads your library from Stremio's servers, only while Stremio is open on a TV. It never sees your password.",
+    stremio_connect: "Connect Stremio",
+    stremio_disconnect: "Disconnect",
+    stremio_connected: "Connected",
+    stremio_step: "Open Stremio's page, sign in there and confirm the code:",
+    stremio_open: "Open Stremio's page",
+    stremio_waiting: "Waiting for your confirmation …",
+    stremio_expired: "The code was not confirmed in time. Try it again.",
+    stremio_done: "Stremio is connected.",
+    stremio_need_messages: "{tv}: needs HA-Brew Messages (Messages on the TV screen).",
+    stremio_need_webostv: "{tv}: needs Home Assistant's LG webOS TV integration.",
   },
   cs: {
     tvs: "Televize",
@@ -342,6 +353,17 @@ const STRINGS = {
     messages_test_text: "Zprávy z Home Assistantu fungují. Příliš žluťoučký kůň.",
     messages_sent: "Zpráva odeslaná, podívej se na TV.",
     messages_no_partner: "Žádný certifikát nemá úroveň Partner. Vytvoř nový: Přidat certifikát → účet Samsung → Partner.",
+    stremio_hint: "Připoj svůj účet Stremia a každá televize dostane senzor s filmem, který Stremio přehrává, a jeho obrázek. HA-Brew čte tvoji knihovnu ze serverů Stremia, jen když je Stremio na některé televizi otevřené. Tvoje heslo nikdy nevidí.",
+    stremio_connect: "Připojit Stremio",
+    stremio_disconnect: "Odpojit",
+    stremio_connected: "Připojeno",
+    stremio_step: "Otevři stránku Stremia, přihlas se tam a potvrď kód:",
+    stremio_open: "Otevřít stránku Stremia",
+    stremio_waiting: "Čekám na tvoje potvrzení …",
+    stremio_expired: "Kód nebyl včas potvrzen. Zkus to znovu.",
+    stremio_done: "Stremio je připojené.",
+    stremio_need_messages: "{tv}: potřebuje HA-Brew Messages (Zprávy na obrazovce TV).",
+    stremio_need_webostv: "{tv}: potřebuje integraci LG webOS TV v Home Assistantu.",
   },
 };
 
@@ -376,6 +398,7 @@ class HaBrewPanel extends HTMLElement {
     this._form = null; // {kind, entry, ...}
     this._confirm = null;
     this._reinstall = new Set(); // apps the TV refused because of another author certificate
+    this._stremio = null; // {code, link} while the user confirms it on Stremio's page
     this._notes = null; // {sub, notes, url, version}
     this._open = new Set(); // <details> the user opened
     this._filter = { q: "", cat: "", adult: false, root: "", sort: "name" };
@@ -558,6 +581,16 @@ class HaBrewPanel extends HTMLElement {
         this._render();
         await this._loadCatalog();
         this._render();
+        break;
+      case "stremio-connect":
+        this._connectStremio().catch((err) => this._toast(`${this.t("error")}: ${err.message || err}`));
+        return;
+      case "stremio-cancel":
+        this._stremio = null;
+        this._render();
+        break;
+      case "stremio-disconnect":
+        await this._run("stremio", () => this._ws("stremio/disconnect"));
         break;
       case "devmode-extend":
         await this._run(`devmode:${entry}`, () => this._ws("devmode/extend", { entry_id: entry }), this.t("devmode_extended"));
@@ -897,7 +930,51 @@ class HaBrewPanel extends HTMLElement {
     }
     if (this._tab === "catalog") return this._catalogView();
     if (this._tab === "certificates") return this._certView();
-    return this._overview.tvs.map((tv) => this._tvCard(tv)).join("");
+    return this._overview.tvs.map((tv) => this._tvCard(tv)).join("") + this._stremioCard();
+  }
+
+  _stremioCard() {
+    const connected = this._overview.stremio?.connected;
+    const link = this._stremio;
+    const needs = this._overview.tvs
+      .filter((tv) => tv.stremio_missing)
+      .map((tv) => `<div class="muted small">${this.t(`stremio_need_${tv.stremio_missing}`, { tv: esc(tv.title) })}</div>`)
+      .join("");
+    const button = connected
+      ? `<button class="btn" data-action="stremio-disconnect" ${this._busy.stremio ? "disabled" : ""}>${this.t("stremio_disconnect")}</button>`
+      : link
+        ? `<button class="btn" data-action="stremio-cancel">${this.t("cancel")}</button>`
+        : `<button class="btn" data-action="stremio-connect" ${this._busy.stremio ? "disabled" : ""}><ha-icon icon="mdi:link-variant"></ha-icon>${this.t("stremio_connect")}</button>`;
+    return `<div class="card stremio">
+      <div class="card-head"><div class="h1">Stremio ${connected ? `<span class="chip ok">${this.t("stremio_connected")}</span>` : ""}</div><div class="actions">${button}</div></div>
+      <div class="hint">${this.t("stremio_hint")}</div>
+      ${link && !connected ? `<div class="hint warn"><div>${this.t("stremio_step")} <b>${esc(link.code)}</b></div>
+        <p><a class="btn primary" href="${esc(link.link)}" target="_blank" rel="noreferrer noopener">${this.t("stremio_open")}</a></p>
+        <div class="small">${this.t("stremio_waiting")}</div></div>` : ""}
+      ${needs}
+    </div>`;
+  }
+
+  /** Get a code and ask every 3 seconds whether the user has confirmed it. */
+  async _connectStremio() {
+    const link = await this._ws("stremio/link");
+    this._stremio = link;
+    this._render();
+    for (let i = 0; i < 200; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      if (this._stremio !== link || !this.isConnected) return;
+      const answer = await this._ws("stremio/read", { code: link.code }).catch(() => null); // tried again
+      if (this._stremio !== link) return;
+      if (answer?.connected) {
+        this._stremio = null;
+        this._toast(this.t("stremio_done"));
+        await this._load();
+        return;
+      }
+    }
+    this._stremio = null;
+    this._toast(this.t("stremio_expired"));
+    this._render();
   }
 
   _status(tv) {
@@ -1493,6 +1570,7 @@ details.store .section-title { margin:0; }
 details.shots { font-size:12px; color: var(--secondary-text-color); }
 details.shots img { width:100%; border-radius:8px; margin-top:8px; display:block; }
 .bulk { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+a.btn { text-decoration:none; }
 .section-title .btn { text-transform:none; letter-spacing:0; }
 .ver.link { background:none; border:none; padding:0; cursor:pointer; color:inherit; text-decoration:underline dotted; text-underline-offset:3px; }
 .ver.link.new { color: var(--warning-color); }

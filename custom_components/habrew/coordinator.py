@@ -108,6 +108,7 @@ from .github import GitHubClient, GitHubError, ReleaseAsset
 from .messages import TvMessages
 from .platforms import PlatformSpec, spec_for
 from .playback import PlaybackReceiver, playback_supported, playback_url
+from .stremio import StremioWatch
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -267,6 +268,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
         self.playback = PlaybackReceiver(hass, self)
         self._messages_token = ""
         self.messages = TvMessages(hass, self)
+        self.stremio = StremioWatch(hass, self)
         self.power_on_app: str | None = None  # app subentry HA-Brew Messages opens when the TV turns on
         self.return_to_app = False  # … and when another app closes
 

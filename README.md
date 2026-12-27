@@ -151,6 +151,8 @@ Samsung TVs also get `sensor.<tv>_active_app`: the name of the HA-Brew app that 
 
 **What is Nuvio playing?** TVs do not report it. For Nuvio (Samsung and LG), HA-Brew can add a small script to the package: click the pencil next to Nuvio, tick **Report playback to Home Assistant**, save and install Nuvio again. You get `sensor.<tv>_nuvio_tv_playback` (off / idle / playing / paused, attributes `title` and `detail`), `sensor.<tv>_nuvio_tv_last_remote_use` and `image.<tv>_nuvio_tv_picture`, a wide picture (16:9) of the film or series for your dashboard. The script sends the state, the title and the time of the last key press to your Home Assistant in the local network, never which key it was. To find the picture, Home Assistant asks Cinemeta and metahub, the public servers of Stremio, for the film; nothing else is sent there. The TV must reach Home Assistant at its local address (*Settings → System → Network*).
 
+**What is Stremio playing?** Stremio comes from the TV's store, so no script can be added to it. Instead HA-Brew reads the library of your Stremio account, where Stremio notes what you are watching. In the panel, below your TVs, press **Connect Stremio** and confirm the code on Stremio's page; HA-Brew never sees your password. Every TV then gets `sensor.<tv>_stremio_playback` and `image.<tv>_stremio_picture`. Whether it plays comes from the TV itself: a Samsung needs HA-Brew Messages (see 3.5), an LG needs Home Assistant's *LG webOS TV* integration. The title appears a few seconds after the start, right after another film up to 3 minutes later. Several TVs with one account may play different films; a phone or computer with the same account can confuse it for a while.
+
 ### 3.5 Messages on the TV screen
 
 Home Assistant can show a text on the TV, over whatever is on screen. HA-Brew brings its own small app for it, *HA-Brew Messages*, which runs in the background and shows messages in the TV's own notification banner. (New in 0.11, beta.)
@@ -317,7 +319,7 @@ mode: single
 - [x] App catalog and sidebar panel
 - [x] Samsung certificates from Home Assistant (Samsung account)
 - [x] LG webOS: SSH install, Developer Mode renewal, webOS Homebrew catalog
-- [x] Playback reporting for Nuvio with a picture of the film (Samsung and LG), messages on the TV screen, an app at power-on (Samsung)
+- [x] Playback reporting for Nuvio with a picture of the film (Samsung and LG), the same for Stremio through your Stremio account, messages on the TV screen, an app at power-on (Samsung)
 - [ ] Native `.tpk` packages
 - [x] App settings, version choice, restoring lost apps, dashboard card
 - [ ] Certificate renewal helper
