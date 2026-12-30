@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.12.0b7] - 2026-12-30
+
+### Added
+- Local control: a key can be held: `media_player.play_media` with the type `send_key` and `extra: {hold: 1}` (seconds, 10 at most). Not tried on a real TV by HA-Brew yet.
+- Only for the beta: the WebSocket command `habrew/local/try` (administrators only) reads and writes the resources of the TV, to find out how it takes typed text. It will be removed before 1.0.0.
+
+### Changed
+- Confirmed on a Samsung M70 (Tizen 9): keys work, and apps open over local control in 0.2 to 3 seconds instead of 5 to 6.
+
 ## [0.12.0b6] - 2026-12-30
 
 ### Fixed

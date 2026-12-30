@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.media_player import (
+    ATTR_MEDIA_EXTRA,
     MediaPlayerDeviceClass,
     MediaPlayerEntity,
     MediaPlayerEntityFeature,
@@ -309,11 +310,15 @@ class LocalTvPlayer(TvPlayer):
             await self._coordinator.async_launch(app_id)
 
     async def async_play_media(self, media_type: MediaType | str, media_id: str, **kwargs: Any) -> None:
-        """``send_key``: keys of the remote, e.g. KEY_HOME or KEY_DOWN+KEY_ENTER; ``app``: an application id."""
+        """``send_key``: keys of the remote, e.g. KEY_HOME or KEY_DOWN+KEY_ENTER; ``app``: an application id.
+
+        ``extra: {hold: 1}`` holds the keys for a second.
+        """
         if media_type == "send_key":
             keys = [key.strip().upper() for key in re.split(r"[+,]", media_id)]
-            if all(KEY_RX.fullmatch(key) for key in keys):
-                await self._local.async_send_keys(keys)
+            hold = (kwargs.get(ATTR_MEDIA_EXTRA) or {}).get("hold", 0)
+            if all(KEY_RX.fullmatch(key) for key in keys) and isinstance(hold, int | float) and hold >= 0:
+                await self._local.async_send_keys(keys, hold)
                 return
         elif media_type == MediaType.APP:
             await self._async_open(media_id)

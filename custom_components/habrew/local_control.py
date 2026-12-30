@@ -53,7 +53,7 @@ REQUIREMENT = "aiosamstream==0.6.1"  # pinned: private functions are used as wel
 LIBRARY = "aiosamstream.ocf"
 PORT = 5684  # the TV gets this address when it is paired
 STORAGE_VERSION = 1
-POST = 2  # CoAP
+GET, POST = 1, 2  # CoAP
 DATA_CLOUD = "local_cloud"
 DIAL_IN_TIMEOUT = 90  # seconds a paired TV may take to connect
 HOLD_TIME = 25  # seconds a new connection has to last; some TVs hang up soon after pairing and stay away
@@ -69,6 +69,7 @@ WAKE_TIME = 25  # seconds after Wake-on-LAN
 REDIAL = 75  # seconds turning off waits for a TV that lost its connection (it calls again within a minute)
 VOLUME_FRESH = 3  # seconds our own last volume counts as current (the TV does not report changes at once)
 KEY_GAP = 0.25
+KEY_HOLD_MAX = 10
 KEY_RX = re.compile(r"KEY_[A-Z0-9_]+")
 READ_BACK = (0.3, 1, 2)  # seconds between the reads after a setting was changed: the TV does not report it
 
@@ -749,17 +750,44 @@ class LocalControl:
             if chosen():
                 return
 
-    async def async_send_keys(self, keys: list[str]) -> None:
+    async def async_send_keys(self, keys: list[str], hold: float = 0) -> None:
+        """``hold`` = seconds each key stays pressed; 0 = a tap."""
         for number, key in enumerate(keys):
             if number:
                 await asyncio.sleep(KEY_GAP)
-            name = KEY_NAMES.get(key, key)
-            if refused := await self._async_post(KEYS, {f"{_TV}keyvalue": name, f"{_TV}keystatus": "pressAndRelease"}):
-                raise HomeAssistantError(
-                    translation_domain=DOMAIN,
-                    translation_key="local_control_command",
-                    translation_placeholders={"error": refused},
-                )
+            if not hold:
+                await self._async_key(key, "pressAndRelease")
+                continue
+            await self._async_key(key, "press")
+            try:
+                await asyncio.sleep(min(hold, KEY_HOLD_MAX))
+            finally:
+                await self._async_key(key, "release")
+
+    async def _async_key(self, key: str, status: str) -> None:
+        name = KEY_NAMES.get(key, key)
+        if refused := await self._async_post(KEYS, {f"{_TV}keyvalue": name, f"{_TV}keystatus": status}):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="local_control_command",
+                translation_placeholders={"error": refused},
+            )
+
+    async def async_try(self, requests: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """For finding out what a TV can do: reads (no ``body``) and writes, with the answers as they came."""
+        answers = []
+        for request in requests:
+            await asyncio.sleep(request.get("wait", 0))
+            body = request.get("body")
+            code, answer = await self.async_command("request", GET if body is None else POST, request["href"], body)
+            answers.append(
+                {
+                    "href": request["href"],
+                    "code": f"{code >> 5}.{code & 31:02}",
+                    "answer": json.loads(json.dumps(answer, default=str)),
+                }
+            )
+        return answers
 
     async def async_open(self, app_id: str) -> bool:
         """Open an app; False = the TV did not show it."""
