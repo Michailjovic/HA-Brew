@@ -310,7 +310,8 @@ class LocalTvPlayer(TvPlayer):
             await self._coordinator.async_launch(app_id)
 
     async def async_play_media(self, media_type: MediaType | str, media_id: str, **kwargs: Any) -> None:
-        """``send_key``: keys of the remote, e.g. KEY_HOME or KEY_DOWN+KEY_ENTER; ``app``: an application id.
+        """``send_key``: keys of the remote, e.g. KEY_HOME or KEY_DOWN+KEY_ENTER; ``app``: an application id;
+        ``send_text``: the text for the field whose keyboard is open on the TV.
 
         ``extra: {hold: 1}`` holds the keys for a second.
         """
@@ -320,6 +321,9 @@ class LocalTvPlayer(TvPlayer):
             if all(KEY_RX.fullmatch(key) for key in keys) and isinstance(hold, int | float) and hold >= 0:
                 await self._local.async_send_keys(keys, hold)
                 return
+        elif media_type == "send_text":
+            await self._local.async_send_text(media_id)
+            return
         elif media_type == MediaType.APP:
             await self._async_open(media_id)
             return

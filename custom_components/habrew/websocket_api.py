@@ -73,7 +73,6 @@ def async_register(hass: HomeAssistant) -> None:
         ws_app_notes,
         ws_install_all,
         ws_messages_test,
-        ws_local_try,
         ws_stremio_link,
         ws_stremio_read,
         ws_stremio_disconnect,
@@ -594,34 +593,6 @@ async def ws_messages_test(
         connection.send_error(msg["id"], err.translation_key or "messages_failed", str(err))
         return
     connection.send_result(msg["id"], {"health": await messages.async_health()})
-
-
-@websocket_api.require_admin
-@websocket_api.websocket_command(
-    {
-        vol.Required("type"): "habrew/local/try",
-        vol.Required("entry_id"): str,
-        vol.Required("requests"): vol.All(
-            [
-                {
-                    vol.Required("href"): vol.Match(r"^/sec/tv/[a-zA-Z/]+$"),
-                    vol.Optional("body"): dict,
-                    vol.Optional("wait"): vol.All(vol.Coerce(float), vol.Range(0, 10)),
-                }
-            ],
-            vol.Length(1, 30),
-        ),
-    }
-)
-@websocket_api.async_response
-async def ws_local_try(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """Only in beta versions, to find out how a TV wants its commands (typing text); goes before 1.0.0."""
-    try:
-        answers = await _coordinator(hass, msg["entry_id"]).local.async_try(msg["requests"])
-    except HomeAssistantError as err:
-        connection.send_error(msg["id"], err.translation_key or "local_control_command", str(err))
-        return
-    connection.send_result(msg["id"], {"answers": answers})
 
 
 @websocket_api.require_admin

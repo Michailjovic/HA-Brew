@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.12.0b8] - 2026-12-30
+
+### Added
+- Local control: **typing text**: `media_player.play_media` with the type `send_text` replaces what is in the text field whose keyboard is open on the TV, with diacritics. `KEY_ENTER` within a minute after it closes the keyboard. That is what the keyboard of [Universal Remote Card](https://github.com/Nerwyn/universal-remote-card) sends for the platform *Samsung TV*. How the TV takes the text was found out on a Samsung M70 (Tizen 9). Apps with a keyboard of their own, such as YouTube, do not take it.
+
+### Removed
+- The WebSocket command `habrew/local/try` from 0.12.0b7.
+
 ## [0.12.0b7] - 2026-12-30
 
 ### Added

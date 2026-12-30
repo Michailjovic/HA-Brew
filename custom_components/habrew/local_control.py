@@ -53,7 +53,7 @@ REQUIREMENT = "aiosamstream==0.6.1"  # pinned: private functions are used as wel
 LIBRARY = "aiosamstream.ocf"
 PORT = 5684  # the TV gets this address when it is paired
 STORAGE_VERSION = 1
-GET, POST = 1, 2  # CoAP
+POST = 2  # CoAP
 DATA_CLOUD = "local_cloud"
 DIAL_IN_TIMEOUT = 90  # seconds a paired TV may take to connect
 HOLD_TIME = 25  # seconds a new connection has to last; some TVs hang up soon after pairing and stay away
@@ -77,6 +77,9 @@ READ_BACK = (0.3, 1, 2)  # seconds between the reads after a setting was changed
 KEYS = "/sec/tv/remotecontrol"
 KEY_NAMES = {"KEY_ENTER": "KEY_OK"}  # TVs of 2021 and 2022 do nothing with KEY_ENTER
 LAUNCH = "/sec/tv/launchapp"
+# The TV's own keyboard: it says whether it is open and what the field holds. Found out on a Samsung M70 (Tizen 9).
+KEYBOARD = "/sec/tv/ime"
+TYPING = 60  # seconds after our text in which KEY_ENTER means *done*, not the letter under the cursor
 
 # the TV's own SmartThings service and the last thing it logged
 TV_LOG = "/devicelog/connectioninfo"
@@ -545,6 +548,8 @@ class LocalControl:
         self._listeners: list[CALLBACK_TYPE] = []
         self._volume_lock = asyncio.Lock()
         self._volume_at = float("-inf")  # time.monotonic() when we set the volume
+        self._text_lock = asyncio.Lock()
+        self._text_at = float("-inf")  # time.monotonic() when we typed
 
     async def async_start(self) -> None:
         entry = self.coordinator.config_entry
@@ -755,6 +760,12 @@ class LocalControl:
         for number, key in enumerate(keys):
             if number:
                 await asyncio.sleep(KEY_GAP)
+            if key == "KEY_ENTER" and time.monotonic() - self._text_at < TYPING:
+                async with self._text_lock:  # after the text that is still on its way
+                    self._text_at = float("-inf")
+                    if await self._async_keyboard_open():
+                        await self._async_key("KEY_RETURN", "pressAndRelease")  # closes it, the text stays
+                        continue
             if not hold:
                 await self._async_key(key, "pressAndRelease")
                 continue
@@ -773,21 +784,17 @@ class LocalControl:
                 translation_placeholders={"error": refused},
             )
 
-    async def async_try(self, requests: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """For finding out what a TV can do: reads (no ``body``) and writes, with the answers as they came."""
-        answers = []
-        for request in requests:
-            await asyncio.sleep(request.get("wait", 0))
-            body = request.get("body")
-            code, answer = await self.async_command("request", GET if body is None else POST, request["href"], body)
-            answers.append(
-                {
-                    "href": request["href"],
-                    "code": f"{code >> 5}.{code & 31:02}",
-                    "answer": json.loads(json.dumps(answer, default=str)),
-                }
-            )
-        return answers
+    async def _async_keyboard_open(self) -> bool:
+        body = await self.async_command("get", KEYBOARD)
+        return isinstance(body, dict) and body.get(f"{_TV}keyboardEventType") == "showKeyboard"
+
+    async def async_send_text(self, text: str) -> None:
+        """Replace what is in the text field; the TV's own keyboard has to be open."""
+        async with self._text_lock:
+            if not await self._async_keyboard_open():
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="local_control_keyboard")
+            await self._async_post(KEYBOARD, {f"{_TV}text": text})
+            self._text_at = time.monotonic()
 
     async def async_open(self, app_id: str) -> bool:
         """Open an app; False = the TV did not show it."""

@@ -313,6 +313,9 @@
     "local_control_command": {
       "message": "Televize příkaz nepřijala: {error}"
     },
+    "local_control_keyboard": {
+      "message": "Klávesnice televize není otevřená. Nejdřív na televizi vyber textové pole. Aplikace s vlastní klávesnicí (YouTube) text nepřijmou."
+    },
     "local_control_wake": {
       "message": "Televize se nezapnula, ani místním ovládáním, ani přes Wake-on-LAN. Zkontroluj v televizi nastavení, které ji dovolí zapnout po síti."
     },
@@ -320,7 +323,7 @@
       "message": "Televize nemá zdroj {source}."
     },
     "unsupported_media": {
-      "message": "Poslat jde jen klávesy (typ send_key, třeba KEY_HOME nebo KEY_DOWN+KEY_ENTER) a aplikace (typ app, ID aplikace)."
+      "message": "Poslat jde jen klávesy (typ send_key, třeba KEY_HOME nebo KEY_DOWN+KEY_ENTER), text (typ send_text) a aplikace (typ app, ID aplikace)."
     }
   },
   "options": {

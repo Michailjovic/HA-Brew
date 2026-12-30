@@ -381,6 +381,24 @@ async def test_media_player_controls_the_tv(hass: HomeAssistant, setup, fake) ->
         with pytest.raises(ServiceValidationError):
             await call("play_media", **wrong)
 
+    # text: only into an open keyboard; the Enter after it closes the keyboard, any other is a key
+    ime, event = "/sec/tv/ime", f"{TV}keyboardEventType"
+    text = {"media_content_type": "send_text", "media_content_id": "Pelíšky"}
+    fake.answers.clear()
+    fake.bodies[ime] = {event: "hideKeyboard"}
+    with pytest.raises(HomeAssistantError, match="not open"):
+        await call("play_media", **text)
+    assert fake.commands == []
+    fake.bodies[ime] = {event: "showKeyboard"}
+    assert await call("play_media", **text) == [(ime, {f"{TV}text": "Pelíšky"})]
+    assert await call("play_media", **{**text, "media_content_id": ""}) == [(ime, {f"{TV}text": ""})]
+    enter = {"media_content_type": "send_key", "media_content_id": "KEY_ENTER"}
+    assert await call("play_media", **enter) == [tap("KEY_RETURN")]
+    assert await call("play_media", **enter) == [tap("KEY_OK")]
+    await call("play_media", **text)
+    fake.bodies[ime] = {event: "hideKeyboard"}
+    assert await call("play_media", **enter) == [tap("KEY_OK")]
+
     # an app: over local control, else over Developer Mode
     def show(body: dict) -> None:
         fake.report(SCREEN, {f"{TV}input": "webapp", f"{TV}title": "Nuvio", f"{TV}subtitle": body[f"{TV}targetAppId"]})
@@ -794,23 +812,3 @@ async def test_one_library_version() -> None:
     """The pinned version is the tested one."""
     pinned = (Path(__file__).parents[1] / "requirements_test.txt").read_text().splitlines()
     assert local_control.REQUIREMENT in pinned
-
-
-async def test_try_what_the_tv_takes(hass: HomeAssistant, setup, fake, hass_ws_client) -> None:  # noqa: F811
-    entry, _ = setup
-    await pair(hass, entry, fake)
-    ime = "/sec/tv/ime"
-    fake.bodies[ime] = {f"{TV}keyboardEventType": "hideKeyboard"}
-    client = await hass_ws_client(hass)
-
-    async def send(*requests: dict) -> dict:
-        await client.send_json_auto_id({"type": "habrew/local/try", "entry_id": entry.entry_id, "requests": requests})
-        return await client.receive_json()
-
-    reply = await send({"href": ime}, {"href": ime, "body": {f"{TV}text": "Pelíšky"}, "wait": 0.01})
-    assert [(answer["code"], answer["answer"]) for answer in reply["result"]["answers"]] == [
-        ("2.05", fake.bodies[ime]),
-        ("4.00", None),
-    ]
-    assert fake.commands[-1] == (ime, {f"{TV}text": "Pelíšky"})
-    assert not (await send({"href": "/oic/sec/doxm"}))["success"]
