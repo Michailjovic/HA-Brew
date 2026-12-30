@@ -309,11 +309,21 @@
     },
     "sound_mode_failed": {
       "message": "The receiver did not switch to \"{mode}\". Some modes can be chosen only while something plays."
+    },
+    "local_control_command": {
+      "message": "The TV did not take the command: {error}"
     }
   },
   "options": {
     "step": {
       "init": {
+        "title": "HA-Brew",
+        "menu_options": {
+          "settings": "Wake-up and turn-off",
+          "local_control": "Local control (experimental)"
+        }
+      },
+      "settings": {
         "title": "Wake-up and turn-off",
         "description": "How HA-Brew turns the TV on before installing or launching an app, and whether it turns it off again after an update. Developer Mode must stay enabled.\n\n**Wake-on-LAN** needs the TV's MAC address. Samsung: *Settings → General → Network → Expert Settings → Power On with Mobile*. LG: *Settings → General → Devices → External Devices → TV On With Mobile → Turn on via Wi-Fi* (menu names vary by model).",
         "data": {
@@ -335,6 +345,113 @@
           "ready_entity": "Optional. After waking, HA-Brew waits until this entity is on (e.g. the LG webOS TV media player) and the TV answers. Empty = the media player chosen below or for wake-up.",
           "extra_repos": "LG only. Addresses of other Homebrew Channel repositories (apps.json). Their apps appear in the catalog. Add only repositories you trust: their packages run on your TV."
         }
+      },
+      "local_control": {
+        "title": "Local control",
+        "description": "**{name}** can report what is on screen, its input and its picture and sound settings straight to Home Assistant, without the cloud. For that Home Assistant takes the place of SmartThings: the TV disappears from the SmartThings app until you give it back here.\n\nExperimental. *Check the TV* only asks it and changes nothing.",
+        "menu_options": {
+          "local_check": "Check the TV",
+          "local_pair": "Pair the TV"
+        }
+      },
+      "local_control_on": {
+        "title": "Local control",
+        "description": "Local control of **{name}** is on.",
+        "menu_options": {
+          "local_release": "Give the TV back"
+        }
+      },
+      "local_control_ready": {
+        "title": "Local control",
+        "description": "**{name}** belongs to this Home Assistant, but local control is turned off.",
+        "menu_options": {
+          "local_done": "Turn local control on",
+          "local_release": "Give the TV back"
+        }
+      },
+      "local_free": {
+        "title": "The TV is ready",
+        "description": "**{name}** answers and has no owner. It can be paired.",
+        "menu_options": {
+          "local_pair": "Pair the TV"
+        }
+      },
+      "local_owned": {
+        "title": "The TV has an owner",
+        "description": "**{name}** answers, but it belongs to somebody, most likely SmartThings. A TV can have only one owner.\n\nRemove it in the SmartThings app and check again, or take it over here: the TV then asks on its screen and you confirm with the remote.",
+        "menu_options": {
+          "local_check": "Check again",
+          "local_reset": "Take the TV over"
+        }
+      },
+      "local_silent": {
+        "title": "The TV does not answer",
+        "description": "Turn **{name}** on and try again. If it does not help, turn it off and on. The TV has to be in the same network as Home Assistant.\n\n`{error}`",
+        "menu_options": {
+          "local_check": "Check again"
+        }
+      },
+      "local_library": {
+        "title": "The library could not be installed",
+        "description": "Local control needs `{library}`. Home Assistant needs access to the internet for it and has to be a recent version (Python 3.14.2 or newer).\n\n`{error}`",
+        "menu_options": {
+          "local_control": "Back"
+        }
+      },
+      "local_port": {
+        "title": "The port is taken",
+        "description": "Another program or integration (for example Samstream) uses port 5684, which the TV connects to. Turn it off and try again.\n\n`{error}`",
+        "menu_options": {
+          "local_control": "Back"
+        }
+      },
+      "local_pair": {
+        "title": "Pair the TV",
+        "description": "Turn **{name}** on. After **Submit** it shows a PIN.\n\nThe TV then belongs to this Home Assistant and disappears from the SmartThings app. You can give it back here at any time; apps and settings on the TV stay."
+      },
+      "local_pin": {
+        "title": "PIN",
+        "description": "Enter the PIN that **{name}** shows.",
+        "data": {
+          "pin": "PIN"
+        }
+      },
+      "local_reset": {
+        "title": "Take the TV over",
+        "description": "After **Submit**, **{name}** asks on its screen whether to reset the device. Confirm with **OK** on the remote within 90 seconds.\n\nThis removes the TV from the SmartThings account it belongs to."
+      },
+      "local_failed": {
+        "title": "Pairing failed",
+        "description": "The TV did not accept it. Check the PIN and try again; the TV shows a new one.\n\n`{error}`",
+        "menu_options": {
+          "local_pair": "Try again"
+        }
+      },
+      "local_not_connected": {
+        "title": "The TV did not connect",
+        "description": "**{name}** accepted the PIN but did not connect to Home Assistant, so it was given back and nothing has changed. The TV has to reach Home Assistant on port 5684 (TCP); in Docker the port must be published. If it does not help, add the TV in the SmartThings app, remove it there right away and try again.",
+        "menu_options": {
+          "local_pair": "Try again"
+        }
+      },
+      "local_reset_failed": {
+        "title": "The TV was not taken over",
+        "description": "Most often OK was not pressed in time. You can also remove the TV in the SmartThings app and check again.\n\n`{error}`",
+        "menu_options": {
+          "local_check": "Check again",
+          "local_reset": "Try again"
+        }
+      },
+      "local_release": {
+        "title": "Give the TV back",
+        "description": "Turn **{name}** on. After **Submit** it no longer belongs to Home Assistant, the entities of local control disappear and the TV can be added to SmartThings again."
+      },
+      "local_release_failed": {
+        "title": "The TV was not given back",
+        "description": "It still belongs to this Home Assistant. Turn **{name}** on and try again.\n\n`{error}`",
+        "menu_options": {
+          "local_release": "Try again"
+        }
       }
     },
     "error": {
@@ -345,7 +462,12 @@
       "entity_cannot_turn_off": "This media player cannot turn the TV off. For LG use the media player of the LG webOS TV integration.",
       "invalid_repo_url": "The address must start with https.",
       "repo_unavailable": "The repository could not be loaded.",
-      "repo_empty": "The repository contains no app that HA-Brew can install."
+      "repo_empty": "The repository contains no app that HA-Brew can install.",
+      "invalid_pin": "The PIN has 4 to 8 digits."
+    },
+    "progress": {
+      "local_pairing": "Pairing {name} and waiting until it connects. This can take up to two minutes. Leave the TV on.",
+      "local_resetting": "{name} asks on its screen. Confirm with OK on the remote."
     }
   },
   "issues": {
@@ -364,6 +486,14 @@
     "stremio_signed_out": {
       "title": "Stremio is not connected any more",
       "description": "Stremio ended the sign-in of HA-Brew, for example because you signed out on all devices. Home Assistant still knows whether Stremio plays, but not what.\n\nConnect it again in the HA-Brew panel, under *Stremio* below your TVs."
+    },
+    "local_control_library": {
+      "title": "Local control of a Samsung TV does not work",
+      "description": "The library {library} could not be installed. Check the internet access of Home Assistant and reload HA-Brew. Everything else in HA-Brew works."
+    },
+    "local_control_port": {
+      "title": "Local control of a Samsung TV does not work",
+      "description": "Another program or integration (for example Samstream) uses port {port}, which the TV connects to. Turn it off and reload HA-Brew. Everything else in HA-Brew works."
     }
   },
   "entity": {
@@ -459,6 +589,12 @@
             "name": "Speakers"
           }
         }
+      },
+      "local_on_screen": {
+        "name": "On screen",
+        "state": {
+          "off": "Off"
+        }
       }
     },
     "button": {
@@ -483,6 +619,18 @@
       },
       "sound_mode": {
         "name": "Sound mode"
+      },
+      "local_input": {
+        "name": "Input"
+      },
+      "local_picture_mode": {
+        "name": "Picture mode"
+      },
+      "local_sound_mode": {
+        "name": "Sound mode"
+      },
+      "local_sound_output": {
+        "name": "Sound output"
       }
     },
     "switch": {
@@ -496,6 +644,14 @@
       },
       "player_picture": {
         "name": "Picture"
+      }
+    },
+    "binary_sensor": {
+      "local_power": {
+        "name": "Power"
+      },
+      "local_connected": {
+        "name": "Local control"
       }
     }
   }

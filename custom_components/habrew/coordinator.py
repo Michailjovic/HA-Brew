@@ -105,6 +105,7 @@ from .drivers.tizen import (
 from .drivers.webos import DevModeError, WebosDevice, check_session, reset_session
 from .drivers.wol import send_magic_packet
 from .github import GitHubClient, GitHubError, ReleaseAsset
+from .local_control import LocalControl
 from .messages import TvMessages
 from .platforms import PlatformSpec, spec_for, tv_entries
 from .playback import PlaybackReceiver, playback_supported, playback_url
@@ -269,6 +270,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
         self._messages_token = ""
         self.messages = TvMessages(hass, self)
         self.stremio = StremioWatch(hass, self)
+        self.local = LocalControl(hass, self)
         self.power_on_app: str | None = None  # app subentry HA-Brew Messages opens when the TV turns on
         self.return_to_app = False  # … and when another app closes
 

@@ -9,6 +9,7 @@
     "file_upload",
     "frontend",
     "http",
+    "network",
     "notify",
     "panel_custom",
     "webhook",
@@ -24,5 +25,5 @@
   "requirements": [
     "asyncssh>=2.14.0"
   ],
-  "version": "0.11.0"
+  "version": "0.12.0b1"
 }

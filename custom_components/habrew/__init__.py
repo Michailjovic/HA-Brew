@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from homeassistant.components import panel_custom
 from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
+from homeassistant.const import CONF_HOST, EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
@@ -16,11 +17,12 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers import translation
 from homeassistant.helpers.typing import ConfigType
 
-from . import certificates, messages, samsung_login, stremio, websocket_api
+from . import certificates, local_control, messages, samsung_login, stremio, websocket_api
 from .active_app import ActiveAppCoordinator
 from .const import (
     CARD_FILES,
     CONF_CERT_ID,
+    CONF_LOCAL_CONTROL,
     CONF_PLAYBACK,
     CONF_SOURCE,
     DOMAIN,
@@ -35,11 +37,13 @@ from .const import (
 )
 from .coordinator import HabrewConfigEntry, HabrewCoordinator, update_extra_repos
 from .drivers.tizen.messages import MESSAGES_ICON
-from .platforms import is_player, is_receiver, tv_device_fields
+from .platforms import is_player, is_receiver, is_tv, tv_device_fields
 from .receiver import Receiver
 
+_LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[Platform] = [
     Platform.UPDATE,
+    Platform.BINARY_SENSOR,
     Platform.SENSOR,
     Platform.BUTTON,
     Platform.NOTIFY,
@@ -52,6 +56,9 @@ PLAYER_PLATFORMS: list[Platform] = [Platform.IMAGE]
 RECEIVER_PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.SELECT]
 # unique_id suffixes of TV-level entities (everything else is an app subentry id)
 TV_ENTITY_SUFFIXES = {"devmode_remaining", "devmode_extend", "active_app"}
+LOCAL_ENTITY_SUFFIXES = {
+    f"local_{key}" for key in ("power", "connected", "on_screen", "input", "picture_mode", "sound_mode", "sound_output")
+}
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
@@ -123,6 +130,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: HabrewConfigEntry) -> bo
         entry.async_on_unload(coordinator.messages.async_start())
     if stremio.stremio_wanted(hass, coordinator):
         entry.async_on_unload(coordinator.stremio.async_start())
+    if coordinator.local.enabled:
+        await coordinator.local.async_start()
     entry.async_on_unload(
         stremio.get_account(hass).async_add_listener(lambda: hass.async_create_task(_async_reload(hass, entry)))
     )
@@ -143,6 +152,8 @@ def _async_cleanup_registries(hass: HomeAssistant, entry: HabrewConfigEntry) -> 
     known = set(TV_ENTITY_SUFFIXES)
     if stremio.get_account(hass).connected:
         known |= {"stremio_playback", "stremio_picture", "player"}
+    if entry.options.get(CONF_LOCAL_CONTROL):
+        known |= LOCAL_ENTITY_SUFFIXES
     for sid, sub in entry.subentries.items():
         if sub.subentry_type == SUBENTRY_APP:
             known |= {sid, f"{sid}_launch"}
@@ -188,7 +199,19 @@ async def async_unload_entry(hass: HomeAssistant, entry: HabrewConfigEntry) -> b
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: HabrewConfigEntry) -> None:
-    """Delete stored certificates, cached packages and repair issues."""
+    """Give the TV back, delete stored certificates, cached packages and repair issues."""
+    if is_tv(entry) and await (cloud := local_control.get_cloud(hass)).async_is_paired(entry.entry_id):
+        try:
+            await cloud.async_release(entry.entry_id, entry.data[CONF_HOST])
+        except local_control.LocalControlError as err:
+            _LOGGER.warning(
+                "%s could not be given back (%s). It still belongs to this Home Assistant: add it again and use "
+                "Local control -> Take the TV over, or reset its network settings",
+                entry.title,
+                err,
+            )
+            if err.reason != local_control.PROBLEM_LIBRARY:
+                await cloud.async_remove(entry.entry_id)
     ir.async_delete_issue(hass, DOMAIN, f"devmode_{entry.entry_id}")
     for sid in entry.subentries:
         ir.async_delete_issue(hass, DOMAIN, f"certificate_{sid}")

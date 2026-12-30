@@ -6,7 +6,7 @@ import asyncio
 import logging
 import re
 import uuid
-from collections.abc import Mapping
+from collections.abc import Coroutine, Mapping
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -65,6 +65,7 @@ from .const import (
     CONF_EXPIRES,
     CONF_EXTRA_DUIDS,
     CONF_EXTRA_REPOS,
+    CONF_LOCAL_CONTROL,
     CONF_MAC,
     CONF_PASSPHRASE,
     CONF_PLATFORM,
@@ -113,12 +114,14 @@ from .drivers.tizen import (
 from .drivers.webos import WebosDevice, WebosDeviceInfo, fetch_key, load_key
 from .drivers.wol import normalize_mac
 from .github import GitHubError, NoMatchingAsset
+from .local_control import REQUIREMENT, LocalCloud, LocalControlError, get_cloud
 from .platforms import is_tv, spec_for, tv_entries
 from .presets import PRESETS, presets_for
 from .receiver import async_probe
 
 _LOGGER = logging.getLogger(__name__)
 
+PIN_RX = re.compile(r"\d{4,8}")
 REPO_RX = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 
@@ -364,6 +367,11 @@ class HabrewOptionsFlow(OptionsFlow):
         return None
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if spec_for(self.config_entry.data).key == PLATFORM_WEBOS:
+            return await self.async_step_settings(user_input)
+        return self.async_show_menu(step_id="init", menu_options=["settings", "local_control"])
+
+    async def async_step_settings(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         webos = spec_for(self.config_entry.data).key == PLATFORM_WEBOS
         if user_input is not None:
@@ -401,6 +409,8 @@ class HabrewOptionsFlow(OptionsFlow):
                 elif not _can_turn_off(self.hass, target):
                     errors[CONF_TURN_OFF_ENTITY] = "entity_cannot_turn_off"
             if not errors:
+                if self.config_entry.options.get(CONF_LOCAL_CONTROL):
+                    data[CONF_LOCAL_CONTROL] = True
                 return self.async_create_entry(data=data)
 
         current = {**self.config_entry.options, **(user_input or {})}
@@ -435,10 +445,175 @@ class HabrewOptionsFlow(OptionsFlow):
                 TextSelectorConfig(type=TextSelectorType.URL, multiple=True)
             )
         return self.async_show_form(
-            step_id="init",
+            step_id="settings",
             data_schema=self.add_suggested_values_to_schema(vol.Schema(fields), current),
             errors=errors,
         )
+
+    # ------------------------------------------------------------------ local control (Samsung)
+    #
+    # Nothing on the TV changes before the PIN is entered or a reset is confirmed.
+
+    _found: tuple[int, str] | None = None  # port and id of the TV that shows a PIN
+    _pin = ""
+    _detail = ""  # what went wrong
+    _job: asyncio.Task[None] | None = None  # goes on when the dialog is closed: it may already own the TV
+    _progress: asyncio.Task[str] | None = None
+
+    @property
+    def _cloud(self) -> LocalCloud:
+        return get_cloud(self.hass)
+
+    def _name(self) -> dict[str, str]:
+        return {"name": self.config_entry.title, "error": self._detail, "library": REQUIREMENT}
+
+    def _local_menu(self, step_id: str, options: list[str]) -> ConfigFlowResult:
+        return self.async_show_menu(step_id=step_id, menu_options=options, description_placeholders=self._name())
+
+    async def _async_local_problem(self, err: LocalControlError) -> ConfigFlowResult:
+        self._detail = str(err)
+        return await getattr(self, f"async_step_local_{err.reason}")()
+
+    async def async_step_local_control(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if not await self._cloud.async_is_paired(self.config_entry.entry_id):
+            return self._local_menu("local_control", ["local_check", "local_pair"])
+        if self.config_entry.options.get(CONF_LOCAL_CONTROL):
+            return await self.async_step_local_control_on()
+        return await self.async_step_local_control_ready()
+
+    async def async_step_local_control_on(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self._local_menu("local_control_on", ["local_release"])
+
+    async def async_step_local_control_ready(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Paired, but the dialog was closed before the end."""
+        return self._local_menu("local_control_ready", ["local_done", "local_release"])
+
+    async def async_step_local_check(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Only asks the TV."""
+        try:
+            owned = await self._cloud.async_check(self.config_entry.data[CONF_HOST])
+        except LocalControlError as err:
+            return await self._async_local_problem(err)
+        return await (self.async_step_local_owned() if owned else self.async_step_local_free())
+
+    async def async_step_local_free(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self._local_menu("local_free", ["local_pair"])
+
+    async def async_step_local_silent(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self._local_menu("local_silent", ["local_check"])
+
+    async def async_step_local_library(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self._local_menu("local_library", ["local_control"])
+
+    async def async_step_local_port(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self._local_menu("local_port", ["local_control"])
+
+    async def async_step_local_failed(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self._local_menu("local_failed", ["local_pair"])
+
+    async def async_step_local_not_connected(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self._local_menu("local_not_connected", ["local_pair"])
+
+    async def async_step_local_owned(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self._local_menu("local_owned", ["local_check", "local_reset"])
+
+    async def async_step_local_reset_failed(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self._local_menu("local_reset_failed", ["local_check", "local_reset"])
+
+    async def async_step_local_release_failed(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self._local_menu("local_release_failed", ["local_release"])
+
+    async def async_step_local_pair(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """What pairing means, then the PIN."""
+        if user_input is None:
+            return self.async_show_form(
+                step_id="local_pair", data_schema=vol.Schema({}), description_placeholders=self._name(), last_step=False
+            )
+        try:
+            self._found = await self._cloud.async_show_pin(self.config_entry.data[CONF_HOST])
+        except LocalControlError as err:
+            return await self._async_local_problem(err)
+        return await self.async_step_local_pin()
+
+    async def async_step_local_pin(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors = {}
+        if user_input is not None and self._found is not None:
+            self._pin = re.sub(r"\s", "", user_input["pin"])
+            if PIN_RX.fullmatch(self._pin):
+                entry = self.config_entry
+                pairing = self._cloud.async_pair(entry.entry_id, entry.data[CONF_HOST], self._pin, self._found)
+                self._start_job(pairing)
+                return await self.async_step_local_pairing()
+            errors["pin"] = "invalid_pin"
+        return self.async_show_form(
+            step_id="local_pin",
+            data_schema=vol.Schema({vol.Required("pin"): str}),
+            errors=errors,
+            description_placeholders=self._name(),
+            last_step=False,
+        )
+
+    async def async_step_local_pairing(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self._local_progress("local_pairing", "local_done")
+
+    async def async_step_local_reset(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Takes the TV away from SmartThings; the TV asks for OK."""
+        if user_input is None:
+            return self.async_show_form(
+                step_id="local_reset",
+                data_schema=vol.Schema({}),
+                description_placeholders=self._name(),
+                last_step=False,
+            )
+        entry = self.config_entry
+        reset = self._cloud.async_take_from_owner(entry.entry_id, entry.data[CONF_HOST])
+        self._start_job(reset)
+        return await self.async_step_local_resetting()
+
+    async def async_step_local_resetting(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self._local_progress("local_resetting", "local_free")
+
+    def _start_job(self, job: Coroutine[Any, Any, None]) -> None:
+        self._job = self.hass.async_create_background_task(job, f"{DOMAIN} local control {self.config_entry.title}")
+        self._job.add_done_callback(lambda done: done.cancelled() or done.exception())  # the dialog may be closed
+
+    def _local_progress(self, step_id: str, then: str) -> ConfigFlowResult:
+        async def wait(job: asyncio.Task[None]) -> str:
+            try:
+                await asyncio.shield(job)
+            except LocalControlError as err:
+                self._detail = str(err)
+                return f"local_{err.reason}"
+            return then
+
+        if self._progress is None:
+            assert self._job is not None
+            self._progress = self.hass.async_create_task(wait(self._job))
+        if not self._progress.done():
+            return self.async_show_progress(
+                step_id=step_id,
+                progress_action=step_id,
+                progress_task=self._progress,
+                description_placeholders=self._name(),
+            )
+        next_step, self._progress = self._progress.result(), None
+        return self.async_show_progress_done(next_step_id=next_step)
+
+    async def async_step_local_done(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """The TV belongs to Home Assistant: turn the entities on."""
+        return self.async_create_entry(data={**self.config_entry.options, CONF_LOCAL_CONTROL: True})
+
+    async def async_step_local_release(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        entry = self.config_entry
+        if user_input is None:
+            return self.async_show_form(
+                step_id="local_release", data_schema=vol.Schema({}), description_placeholders=self._name()
+            )
+        try:
+            await self._cloud.async_release(entry.entry_id, entry.data[CONF_HOST])
+        except LocalControlError as err:
+            return await self._async_local_problem(err)
+        return self.async_create_entry(data={k: v for k, v in entry.options.items() if k != CONF_LOCAL_CONTROL})
 
 
 # ---------------------------------------------------------------------- certificates

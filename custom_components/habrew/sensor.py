@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .active_app import ActiveAppCoordinator
 from .coordinator import HabrewConfigEntry, HabrewCoordinator
+from .local_control import LocalEntity
 from .platforms import is_receiver, tv_device_info
 from .playback import PLAYBACK_STATES, Playback, PlaybackReceiver
 from .receiver import Receiver, receiver_device_info
@@ -35,6 +36,8 @@ async def async_setup_entry(
     for sid, app in coordinator.playback.apps.items():
         what = (coordinator, coordinator.playback, app, sid, coordinator.app_subentries[sid].title)
         async_add_entities([PlaybackSensor(*what), LastKeySensor(*what)])
+    if coordinator.local.enabled:
+        async_add_entities([LocalOnScreenSensor(coordinator, "on_screen")])
     if (stremio := coordinator.stremio).enabled:
         async_add_entities([PlaybackSensor(coordinator, stremio, stremio.app, "stremio", "Stremio")])
 
@@ -115,6 +118,27 @@ class ActiveAppSensor(CoordinatorEntity[ActiveAppCoordinator], SensorEntity):
             "app_id": self.coordinator.main.app_id(visible) if visible else None,
             "active_app_key": visible,  # pairs with app_key of the app's entities (dashboard card)
         }
+
+
+class LocalOnScreenSensor(LocalEntity, SensorEntity):
+    """App or input on screen as the TV itself reports it (local control)."""
+
+    _attr_icon = "mdi:television"
+
+    @property
+    def available(self) -> bool:
+        return self._local.connected
+
+    @property
+    def native_value(self) -> str | None:
+        state = self._local.state
+        return STATE_OFF if state and state.power is False else self._local.on_screen
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        state = self._local.state
+        names = ("app_id", "content_input", "content_title", "input_source", "volume", "muted")
+        return {name: getattr(state, name, None) for name in names}
 
 
 class _PlaybackEntity(SensorEntity):

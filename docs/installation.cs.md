@@ -222,7 +222,7 @@ Na dashboardu přidejte kartu **HA-Brew: aplikace v TV** (`custom:ha-brew-card`)
 
 ### Zapnutí televize kvůli aktualizaci
 
-Televize v pohotovostním režimu neodpovídá. Na stránce integrace dejte **Konfigurovat** a vyberte, jak ji má HA-Brew před instalací probudit:
+Televize v pohotovostním režimu neodpovídá. Na stránce integrace dejte **Konfigurovat** (u Samsungu pak **Probuzení a vypnutí**) a vyberte, jak ji má HA-Brew před instalací probudit:
 
 - **Wake-on-LAN**: zadejte MAC adresu televize (router nebo menu televize *O televizi*). Samsung: zapněte i *Nastavení → Obecné → Síť → Nastavení pro odborníky → Zapnutí pomocí mobilu*.
 - **Zapnout entitu**: `media_player` televize z jiné integrace (Samsung Smart TV, SamsungTV Smart, LG webOS TV). HA-Brew na ní zavolá *zapnout*.

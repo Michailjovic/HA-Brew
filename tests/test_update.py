@@ -435,6 +435,7 @@ async def test_launch_cancels_turn_off(hass: HomeAssistant, setup, sdbd, turn_of
 async def test_options_turn_off_validation(hass: HomeAssistant, setup) -> None:
     entry, _ = setup
     result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "settings"})
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"wake_method": "none", "wake_timeout": 60, "turn_off_after": True}
     )
@@ -490,6 +491,7 @@ async def test_options_reject_player_without_turn_off(hass: HomeAssistant, setup
     entry, _ = setup
     hass.states.async_set("media_player.youtube", "off", {"supported_features": 2114099 & ~256})
     result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "settings"})
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {

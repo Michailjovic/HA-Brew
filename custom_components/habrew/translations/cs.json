@@ -309,11 +309,21 @@
     },
     "sound_mode_failed": {
       "message": "Receiver nepřepnul na „{mode}“. Některé režimy jde vybrat, jen když něco hraje."
+    },
+    "local_control_command": {
+      "message": "Televize příkaz nepřijala: {error}"
     }
   },
   "options": {
     "step": {
       "init": {
+        "title": "HA-Brew",
+        "menu_options": {
+          "settings": "Probuzení a vypnutí",
+          "local_control": "Místní ovládání (zkušební)"
+        }
+      },
+      "settings": {
         "title": "Probuzení a vypnutí",
         "description": "Jak HA-Brew zapne televizi před instalací nebo spuštěním aplikace a zda ji po aktualizaci zase vypne. Developer Mode musí zůstat zapnutý.\n\n**Wake-on-LAN** potřebuje MAC adresu televize. Samsung: *Nastavení → Obecné → Síť → Odborná nastavení → Zapnout pomocí mobilního zařízení*. LG: *Nastavení → Obecné → Zařízení → Externí zařízení → Zapnutí TV mobilním zařízením → Zapnout přes Wi-Fi* (názvy se podle modelu liší).",
         "data": {
@@ -335,6 +345,113 @@
           "ready_entity": "Nepovinné. Po probuzení HA-Brew počká, až bude tato entita zapnutá (např. přehrávač LG webOS TV) a televize odpoví. Prázdné = přehrávač zvolený níže nebo pro probuzení.",
           "extra_repos": "Jen LG. Adresy dalších repozitářů pro Homebrew Channel (apps.json). Jejich aplikace se objeví v katalogu. Přidávejte jen repozitáře, kterým věříte: jejich balíčky poběží ve vaší televizi."
         }
+      },
+      "local_control": {
+        "title": "Místní ovládání",
+        "description": "**{name}** umí hlásit rovnou do Home Assistantu, co je na obrazovce, jaký má vstup a jaké má nastavení obrazu a zvuku. Bez cloudu. Home Assistant při tom nahradí SmartThings: televize z aplikace SmartThings zmizí, dokud ji tady nevrátíš.\n\nZkušební funkce. *Zkontrolovat televizi* se jí jen zeptá a nic nezmění.",
+        "menu_options": {
+          "local_check": "Zkontrolovat televizi",
+          "local_pair": "Spárovat televizi"
+        }
+      },
+      "local_control_on": {
+        "title": "Místní ovládání",
+        "description": "Místní ovládání **{name}** je zapnuté.",
+        "menu_options": {
+          "local_release": "Vrátit televizi"
+        }
+      },
+      "local_control_ready": {
+        "title": "Místní ovládání",
+        "description": "**{name}** patří tomuto Home Assistantu, ale místní ovládání je vypnuté.",
+        "menu_options": {
+          "local_done": "Zapnout místní ovládání",
+          "local_release": "Vrátit televizi"
+        }
+      },
+      "local_free": {
+        "title": "Televize je připravená",
+        "description": "**{name}** odpovídá a nikomu nepatří. Jde spárovat.",
+        "menu_options": {
+          "local_pair": "Spárovat televizi"
+        }
+      },
+      "local_owned": {
+        "title": "Televize už někomu patří",
+        "description": "**{name}** odpovídá, ale už má vlastníka, nejspíš SmartThings. Televize může mít jen jednoho.\n\nOdeber ji v aplikaci SmartThings a zkontroluj znovu, nebo ji převezmi tady: televize se zeptá na obrazovce a ty to potvrdíš ovladačem.",
+        "menu_options": {
+          "local_check": "Zkontrolovat znovu",
+          "local_reset": "Převzít televizi"
+        }
+      },
+      "local_silent": {
+        "title": "Televize neodpovídá",
+        "description": "Zapni **{name}** a zkus to znovu. Když to nepomůže, vypni ji a zapni. Televize musí být ve stejné síti jako Home Assistant.\n\n`{error}`",
+        "menu_options": {
+          "local_check": "Zkontrolovat znovu"
+        }
+      },
+      "local_library": {
+        "title": "Knihovnu se nepodařilo nainstalovat",
+        "description": "Místní ovládání potřebuje `{library}`. Home Assistant k tomu potřebuje přístup na internet a musí být dost nový (Python 3.14.2 nebo novější).\n\n`{error}`",
+        "menu_options": {
+          "local_control": "Zpět"
+        }
+      },
+      "local_port": {
+        "title": "Port je obsazený",
+        "description": "Port 5684, na který se televize připojuje, používá jiný program nebo integrace (třeba Samstream). Vypni ji a zkus to znovu.\n\n`{error}`",
+        "menu_options": {
+          "local_control": "Zpět"
+        }
+      },
+      "local_pair": {
+        "title": "Spárovat televizi",
+        "description": "Zapni **{name}**. Po **Odeslat** ukáže PIN.\n\nTelevize pak bude patřit tomuto Home Assistantu a zmizí z aplikace SmartThings. Kdykoli ji tady můžeš vrátit, aplikace a nastavení v televizi zůstanou."
+      },
+      "local_pin": {
+        "title": "PIN",
+        "description": "Opiš PIN, který ukazuje **{name}**.",
+        "data": {
+          "pin": "PIN"
+        }
+      },
+      "local_reset": {
+        "title": "Převzít televizi",
+        "description": "Po **Odeslat** se **{name}** na obrazovce zeptá, jestli zařízení resetovat. Do 90 sekund potvrď **OK** na ovladači.\n\nTelevize tím zmizí z účtu SmartThings, kterému patří."
+      },
+      "local_failed": {
+        "title": "Párování se nepovedlo",
+        "description": "Televize ho nepřijala. Zkontroluj PIN a zkus to znovu, televize ukáže nový.\n\n`{error}`",
+        "menu_options": {
+          "local_pair": "Zkusit znovu"
+        }
+      },
+      "local_not_connected": {
+        "title": "Televize se nepřipojila",
+        "description": "**{name}** přijala PIN, ale k Home Assistantu se nepřipojila. Byla proto vrácená a nic se nezměnilo. Televize musí na Home Assistant dosáhnout na portu 5684 (TCP), v Dockeru musí být port zveřejněný. Když to nepomůže, přidej televizi v aplikaci SmartThings, hned ji tam zase odeber a zkus to znovu.",
+        "menu_options": {
+          "local_pair": "Zkusit znovu"
+        }
+      },
+      "local_reset_failed": {
+        "title": "Televizi se nepodařilo převzít",
+        "description": "Nejčastěji nikdo včas nestiskl OK. Televizi můžeš také odebrat v aplikaci SmartThings a zkontrolovat znovu.\n\n`{error}`",
+        "menu_options": {
+          "local_check": "Zkontrolovat znovu",
+          "local_reset": "Zkusit znovu"
+        }
+      },
+      "local_release": {
+        "title": "Vrátit televizi",
+        "description": "Zapni **{name}**. Po **Odeslat** už nebude patřit Home Assistantu, entity místního ovládání zmizí a televizi půjde znovu přidat do SmartThings."
+      },
+      "local_release_failed": {
+        "title": "Televizi se nepodařilo vrátit",
+        "description": "Pořád patří tomuto Home Assistantu. Zapni **{name}** a zkus to znovu.\n\n`{error}`",
+        "menu_options": {
+          "local_release": "Zkusit znovu"
+        }
       }
     },
     "error": {
@@ -345,7 +462,12 @@
       "entity_cannot_turn_off": "Tento přehrávač neumí televizi vypnout. U LG použijte přehrávač z integrace LG webOS TV.",
       "invalid_repo_url": "Adresa musí začínat https.",
       "repo_unavailable": "Repozitář se nepodařilo načíst.",
-      "repo_empty": "Repozitář neobsahuje žádnou aplikaci, kterou by HA-Brew uměl nainstalovat."
+      "repo_empty": "Repozitář neobsahuje žádnou aplikaci, kterou by HA-Brew uměl nainstalovat.",
+      "invalid_pin": "PIN má 4 až 8 číslic."
+    },
+    "progress": {
+      "local_pairing": "Páruji {name} a čekám, až se připojí. Může to trvat až dvě minuty. Nech televizi zapnutou.",
+      "local_resetting": "{name} se ptá na obrazovce. Potvrď OK na ovladači."
     }
   },
   "issues": {
@@ -364,6 +486,14 @@
     "stremio_signed_out": {
       "title": "Stremio už není připojené",
       "description": "Stremio ukončilo přihlášení HA-Brew, například protože ses odhlásil na všech zařízeních. Home Assistant dál ví, jestli Stremio přehrává, ale ne co.\n\nPřipoj ho znovu v panelu HA-Brew, část *Stremio* pod televizemi."
+    },
+    "local_control_library": {
+      "title": "Místní ovládání televize Samsung nefunguje",
+      "description": "Knihovnu {library} se nepodařilo nainstalovat. Zkontroluj přístup Home Assistantu na internet a znovu načti HA-Brew. Všechno ostatní v HA-Brew funguje."
+    },
+    "local_control_port": {
+      "title": "Místní ovládání televize Samsung nefunguje",
+      "description": "Port {port}, na který se televize připojuje, používá jiný program nebo integrace (třeba Samstream). Vypni ji a znovu načti HA-Brew. Všechno ostatní v HA-Brew funguje."
     }
   },
   "entity": {
@@ -459,6 +589,12 @@
             "name": "Reproduktory"
           }
         }
+      },
+      "local_on_screen": {
+        "name": "Na obrazovce",
+        "state": {
+          "off": "Vypnuto"
+        }
       }
     },
     "button": {
@@ -483,6 +619,18 @@
       },
       "sound_mode": {
         "name": "Zvukový režim"
+      },
+      "local_input": {
+        "name": "Vstup"
+      },
+      "local_picture_mode": {
+        "name": "Režim obrazu"
+      },
+      "local_sound_mode": {
+        "name": "Režim zvuku"
+      },
+      "local_sound_output": {
+        "name": "Výstup zvuku"
       }
     },
     "switch": {
@@ -496,6 +644,14 @@
       },
       "player_picture": {
         "name": "Obrázek"
+      }
+    },
+    "binary_sensor": {
+      "local_power": {
+        "name": "Zapnutí"
+      },
+      "local_connected": {
+        "name": "Místní ovládání"
       }
     }
   }

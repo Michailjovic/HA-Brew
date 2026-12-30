@@ -271,9 +271,23 @@ show_others: true                       # explain the modes that are not offered
 
 *Settings → Devices & services → HA-Brew → Configure* (LG TV) → **Additional repositories**: the address of an `apps.json` in Homebrew Channel format, e.g. `https://raw.githubusercontent.com/NuvioMedia/NuvioTVWebOS/main/webosbrew/apps.json`. Its apps then appear in the catalog. Add only repositories you trust.
 
+### Local control of a Samsung TV (experimental)
+
+A Samsung TV tells what is on its screen, which input it shows and how picture and sound are set only to the cloud it belongs to. Home Assistant can take that place: the TV then reports changes to it at once, over your own network. Off by default.
+
+**What it costs:** a TV can have only one owner, so it **disappears from the SmartThings app** (and from Home Assistant's SmartThings integration) until you give it back. Do not use it together with local control of Samstream on the same Home Assistant.
+
+1. Turn the TV on. **Settings → Devices & services → HA-Brew → Configure** (Samsung TV) → **Local control** → **Check the TV**. This only asks the TV and changes nothing.
+2. If the TV has an owner, remove it in the SmartThings app, or choose **Take the TV over** and confirm with **OK** on the remote.
+3. **Pair the TV** → **Submit** → enter the PIN from the TV's screen. It connects within two minutes.
+
+You get *On screen*, *Power*, *Local control* (the connection) and lists for *Input*, *Picture mode*, *Sound mode* and *Sound output*. The TV must reach port 5684 (TCP) of Home Assistant; with Docker use host networking. If the IP address of Home Assistant changes, give the TV back and pair it again.
+
+To return to SmartThings: the same place → **Give the TV back** (with the TV on), then add it in the SmartThings app. Do this before you uninstall HA-Brew.
+
 ### Waking up the TV (and turning it off again)
 
-A TV in standby does not answer, so by default an update only works while the TV is on. Under **Settings → Devices & services → HA-Brew → Configure** choose how HA-Brew wakes it before installing:
+A TV in standby does not answer, so by default an update only works while the TV is on. Under **Settings → Devices & services → HA-Brew → Configure** (Samsung: → **Wake-up and turn-off**) choose how HA-Brew wakes it before installing:
 
 - **Wake-on-LAN**: enter the TV's MAC address.
   - Samsung: enable *Settings → General → Network → Expert Settings → Power On with Mobile*.
@@ -349,6 +363,7 @@ mode: single
 - [x] Samsung certificates from Home Assistant (Samsung account)
 - [x] LG webOS: SSH install, Developer Mode renewal, webOS Homebrew catalog
 - [x] Playback reporting for Nuvio with a picture of the film (Samsung and LG), the same for Stremio through your Stremio account, messages on the TV screen, an app at power-on (Samsung)
+- [ ] Local control of Samsung TVs without the cloud (experimental since 0.12.0b1)
 - [ ] Native `.tpk` packages
 - [x] App settings, version choice, restoring lost apps, dashboard card
 - [ ] Certificate renewal helper
@@ -362,6 +377,7 @@ Certificate creation builds on [tizen-cert-cli](https://github.com/gifflet/tizen
 The app catalog format comes from [Apps2Samsung](https://github.com/Apps2Samsung/tizen-community-packages).
 Reading playing or paused from the video decoder of a Samsung TV was found by Blacksuite for
 [Samstream](https://github.com/Mrslimon/samstream) (Apache-2.0).
+Local control of a Samsung TV uses its library aiosamstream by Islam Ahmady, installed separately.
 LG support builds on the [webOS Homebrew Project](https://www.webosbrew.org) and
 [Webos-renew-dev](https://github.com/SR-Lut3t1um/Webos-renew-dev).
 

@@ -222,7 +222,7 @@ Add the card **HA-Brew: TV apps** (`custom:ha-brew-card`) to a dashboard. It sho
 
 ### Turning the TV on for updates
 
-A TV in standby does not answer. On the integration page choose **Configure** and pick how HA-Brew wakes the TV before installing:
+A TV in standby does not answer. On the integration page choose **Configure** (Samsung: then **Wake-up and turn-off**) and pick how HA-Brew wakes the TV before installing:
 
 - **Wake-on-LAN**: enter the MAC address of the TV (router or TV menu *About this TV*). Samsung: also switch on *Settings → General → Network → Expert Settings → Power On with Mobile*.
 - **Turn on an entity**: the `media_player` of the TV from another integration (Samsung Smart TV, SamsungTV Smart, LG webOS TV). HA-Brew calls *turn on* on it.

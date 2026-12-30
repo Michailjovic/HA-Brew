@@ -13,12 +13,20 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import HabrewConfigEntry, HabrewCoordinator
+from .local_control import LocalEntity
 from .messages import messages_subentry
 from .platforms import is_receiver, tv_device_info
 from .receiver import Receiver, receiver_device_info
 
 PARALLEL_UPDATES = 1
 OPTION_NONE = "none"
+# local control: key, field of the state, field with the choices (id, name), command, icon
+LOCAL_SELECTS = (
+    ("input", "input_source", "input_sources", "select_input", "mdi:video-input-hdmi"),
+    ("picture_mode", "picture_mode", "picture_modes", "set_picture_mode", "mdi:palette"),
+    ("sound_mode", "sound_mode", "sound_modes", "set_sound_mode", "mdi:equalizer"),
+    ("sound_output", "sound_output", "sound_outputs", "set_sound_output", "mdi:speaker"),
+)
 
 
 async def async_setup_entry(
@@ -29,6 +37,8 @@ async def async_setup_entry(
         return
     if (sid := messages_subentry(entry.runtime_data)) is not None:
         async_add_entities([PowerOnAppSelect(entry.runtime_data, sid)])
+    if entry.runtime_data.local.enabled:
+        async_add_entities(LocalSelect(entry.runtime_data, *what) for what in LOCAL_SELECTS)
 
 
 class PowerOnAppSelect(CoordinatorEntity[HabrewCoordinator], SelectEntity):
@@ -111,3 +121,40 @@ class SoundModeSelect(SelectEntity):
                 translation_key="sound_mode_failed",
                 translation_placeholders={"mode": option},
             )
+
+
+class LocalSelect(LocalEntity, SelectEntity):
+    """A setting of the TV with the choices and names the TV reports (local control)."""
+
+    def __init__(
+        self, coordinator: HabrewCoordinator, key: str, current: str, choices: str, command: str, icon: str
+    ) -> None:
+        super().__init__(coordinator, key)
+        self._current, self._choices_field, self._command = current, choices, command
+        self._attr_icon = icon
+        if key != "input":
+            self._attr_entity_category = EntityCategory.CONFIG
+
+    @property
+    def _choices(self) -> dict[str, str]:
+        """name -> id; a name the TV uses twice gets its id added."""
+        choices: dict[str, str] = {}
+        for ident, name in getattr(self._local.state, self._choices_field, ()):
+            choices[name if name not in choices else f"{name} ({ident})"] = ident
+        return choices
+
+    @property
+    def available(self) -> bool:
+        return bool(self._choices) and self._local.state.power is not False
+
+    @property
+    def options(self) -> list[str]:
+        return list(self._choices)
+
+    @property
+    def current_option(self) -> str | None:
+        current = getattr(self._local.state, self._current, None)
+        return next((name for name, ident in self._choices.items() if ident == current), None)
+
+    async def async_select_option(self, option: str) -> None:
+        await self._local.async_command(self._command, self._choices[option])

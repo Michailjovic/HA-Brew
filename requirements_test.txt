@@ -6,3 +6,4 @@ habluetooth==7.1.2
 lxml
 home-assistant-frontend
 asyncssh
+aiosamstream==0.6.1

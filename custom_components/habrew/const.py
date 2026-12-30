@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Final
 
 DOMAIN: Final = "habrew"
-VERSION: Final = "0.11.0"
+VERSION: Final = "0.12.0b1"
 USER_AGENT: Final = f"HA-Brew/{VERSION}"
 
 PLATFORM_TIZEN: Final = "tizen"
@@ -70,6 +70,9 @@ PLAYBACK_TIMEOUT: Final = 75  # seconds without a report before the app counts a
 
 # LG options
 CONF_EXTRA_REPOS: Final = "extra_repos"
+
+# Samsung options
+CONF_LOCAL_CONTROL: Final = "local_control"  # Home Assistant in place of SmartThings (experimental)
 
 # TV options (wake-up)
 CONF_WAKE_METHOD: Final = "wake_method"

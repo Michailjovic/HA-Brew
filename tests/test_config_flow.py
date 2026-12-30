@@ -204,6 +204,8 @@ async def test_app_flow(hass: HomeAssistant, tizenbrew_json) -> None:
 async def test_options_wake(hass: HomeAssistant) -> None:
     entry = _entry(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["menu_options"] == ["settings", "local_control"]
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "settings"})
     assert result["type"] is FlowResultType.FORM
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"wake_method": "wol", "mac": "nonsense", "wake_timeout": 60}

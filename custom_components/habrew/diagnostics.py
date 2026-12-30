@@ -95,6 +95,14 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: HabrewC
             "state": coordinator.stremio.app.state,
             "film_known": coordinator.stremio.app.title is not None,
         }
+        if coordinator.local.enabled:
+            local = coordinator.local
+            out["local_control"] = {
+                "connected": local.connected,
+                "problem": local.problem,
+                "state": asdict(local.state) if local.state else None,
+                "journal": local.journal,
+            }
         out["live"] = await _live(coordinator)
     return async_redact_data(out, TO_REDACT)
 

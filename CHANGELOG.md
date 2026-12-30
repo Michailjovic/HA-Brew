@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.12.0b1] - 2026-12-30
+
+### Added
+- **Local control of a Samsung TV, experimental and off by default:** *Settings → Devices & services → HA-Brew → Configure* (Samsung TV) → *Local control*. Home Assistant takes the place of SmartThings: the TV itself keeps a connection to Home Assistant and reports changes at once, without the cloud.
+  - *Check the TV* only asks whether the TV offers it and whether it has an owner. It changes nothing.
+  - *Pair the TV* asks for a PIN from its screen. **The TV then disappears from the SmartThings app** until you give it back in the same place.
+  - New entities: *On screen* (the app or input the TV really shows), *Power*, *Local control* (the connection, with a journal), and lists for *Input*, *Picture mode*, *Sound mode* and *Sound output*. The entities there were so far do not change.
+  - In standby Home Assistant asks the TV nothing.
+  - The TV connects to port 5684 (TCP) of Home Assistant. The library [aiosamstream](https://github.com/Mrslimon/samstream) (Apache-2.0) by Islam Ahmady is installed only when you open local control. Not tried on a real TV by HA-Brew yet.
+
+### Changed
+- *Configure* of a Samsung TV first asks what you want to set: *Wake-up and turn-off* or *Local control*.
+
 ## [0.11.0] - 2026-12-30
 
 The same code as 0.11.0b17, only the measuring address `/debug` of *HA-Brew Messages* is gone. Tried on a Samsung M70 (Tizen 9), an LG G5 and a Marantz CINEMA 60. Details of every step are in the beta versions below.
