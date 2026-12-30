@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import ssl
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -15,7 +16,7 @@ from aiosamstream.exceptions import OcfOnboardError, OcfTvOwnedError
 from aiosamstream.ocf import cbor
 from aiosamstream.ocf.coap_tcp import CHANGED, CONTENT, GET, OBSERVE, POST, FrameReader, Message, encode, path_options
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.requirements import RequirementsNotFound
@@ -28,6 +29,7 @@ from custom_components.habrew.drivers.base import DeviceError
 from .test_update import setup  # noqa: F401  (fixture)
 
 TV = "x.com.samsung.tv."
+LAUNCH = "x.com.samsung.launchapp"
 DEVICE_ID = "a63c3d4d-5237-a426-7130-9d7e14d09624"
 FOUND = (39231, DEVICE_ID)
 SWITCH, SCREEN, SOURCE = "/sec/tv/switch/binary", "/sec/tv/contentinfo", "/sec/tv/inputsource"
@@ -54,6 +56,7 @@ class FakeTv:
         self.commands: list[tuple[str, dict]] = []
         self.asked: list[str] = []
         self.observed: dict[str, bytes] = {}
+        self.react: dict[str, Callable[[dict], None]] = {}  # what the TV does with a command
         self.owner: dict | None = None  # what pairing wrote to the TV
         self.writer: asyncio.StreamWriter | None = None
 
@@ -91,6 +94,8 @@ class FakeTv:
                     self.replies.put_nowait(message)
                 elif message.code == POST:
                     self.commands.append((message.path, cbor.loads(message.payload)))
+                    if (react := self.react.get(message.path)) is not None:
+                        react(self.commands[-1][1])
                     self.writer.write(encode(Message(0x80, message.token)))
                 elif message.code == GET:
                     self.asked.append(message.path)
@@ -312,6 +317,111 @@ async def test_standby_is_left_alone(hass: HomeAssistant, setup, fake) -> None: 
         fake.power.return_value = "on"
         await apps.async_refresh()
         await until(hass, lambda: SWITCH in fake.asked)
+
+
+async def test_media_player_controls_the_tv(hass: HomeAssistant, setup, fake) -> None:  # noqa: F811
+    entry, _ = setup
+    await pair(hass, entry, fake)
+    local, player = entry.runtime_data.local, "media_player.m70"
+    await until(hass, lambda: hass.states.get(player).attributes.get("volume_level") == 0.11)
+    audio = "/sec/tv/audio"
+
+    async def call(action: str, **data) -> list:
+        fake.commands.clear()
+        await hass.services.async_call("media_player", action, {"entity_id": player, **data}, blocking=True)
+        return fake.commands
+
+    state = hass.states.get(player)
+    assert state.state == "idle" and state.attributes["is_volume_muted"] is False
+    assert state.attributes["source"] == "YouTube" and state.attributes["app_id"] == "tUb3Xq7Lm9.Tube"
+    assert state.attributes["source_list"] == ["Nuvio TV", "TV", "PC", "PC (HDMI2)"]
+
+    # volume: a step counts from what the TV has now
+    assert await call("volume_set", volume_level=0.2) == [(audio, {"volume": 20})]
+    assert hass.states.get(player).attributes["volume_level"] == 0.2
+    assert await call("volume_up") == [(audio, {"volume": 21})]
+    local._volume_at = float("-inf")
+    fake.bodies[audio] = {"volume": 5, "mute": False}  # by the remote
+    assert await call("volume_down") == [(audio, {"volume": 4})]
+    assert await call("volume_mute", is_volume_muted=True) == [(audio, {"mute": True})]
+    assert hass.states.get(player).attributes["is_volume_muted"] is True
+
+    # keys
+    remote, name = "/sec/tv/virtualremote", "x.com.samsung.control.remote"
+    keys = {"media_content_type": "send_key", "media_content_id": "KEY_DOWN+key_enter"}
+    assert await call("play_media", **keys) == [(remote, {name: "KEY_DOWN"}), (remote, {name: "KEY_ENTER"})]
+    for wrong in (
+        {"media_content_type": "send_key", "media_content_id": "HOME"},
+        {**keys, "media_content_type": "url"},
+    ):
+        with pytest.raises(ServiceValidationError):
+            await call("play_media", **wrong)
+
+    # an app: over local control, else over Developer Mode
+    def show(body: dict) -> None:
+        fake.report(SCREEN, {f"{TV}input": "webapp", f"{TV}title": "Nuvio", f"{TV}subtitle": body[f"{LAUNCH}.appId"]})
+
+    active = "sensor.m70_active_app"
+    assert hass.states.get(active).state == "other"
+    with patch.object(entry.runtime_data, "async_launch", AsyncMock()) as launch:
+        fake.react["/sec/tv/launchapp"] = show
+        assert await call("select_source", source="Nuvio TV") == [
+            ("/sec/tv/launchapp", {f"{LAUNCH}.appId": "NuvioTV001.NuvioTV"})
+        ]
+        launch.assert_not_awaited()
+        await hass.async_block_till_done()
+        assert hass.states.get(active).state == hass.states.get(player).attributes["source"] == "Nuvio TV"
+        fake.react.clear()
+        with patch.object(local_control, "REACTION", 0.1):
+            await call("play_media", media_content_type="app", media_content_id="tUb3Xq7Lm9.Tube")
+        launch.assert_awaited_once_with("tUb3Xq7Lm9.Tube")
+    assert await call("select_source", source="PC") == [(SOURCE, {f"{TV}currentMode": "HDMI1"})]
+    with pytest.raises(ServiceValidationError):
+        await call("select_source", source="Kodi")
+
+
+async def test_media_player_power(hass: HomeAssistant, setup, fake) -> None:  # noqa: F811
+    entry, _ = setup
+    await pair(hass, entry, fake)
+    local, player = entry.runtime_data.local, "media_player.m70"
+    await until(hass, lambda: local.power and SWITCH in fake.observed)
+
+    async def call(action: str) -> list:
+        fake.commands.clear()
+        await hass.services.async_call("media_player", action, {"entity_id": player}, blocking=True)
+        await hass.async_block_till_done()
+        return fake.commands
+
+    def how() -> str:
+        return local.journal[-1]["detail"]
+
+    fake.react[SWITCH] = lambda body: fake.report(SWITCH, body)
+    assert await call("turn_off") == [(SWITCH, {"value": False})]
+    assert hass.states.get(player).state == hass.states.get("sensor.m70_active_app").state == "off"
+    assert how() == "by the switch"
+    assert await call("turn_off") == []
+    assert await call("turn_on") == [(SWITCH, {"value": True})]
+    assert hass.states.get(player).state == "idle" and how() == "by the switch"
+
+    with patch.object(local_control, "REACTION", 0.1), patch.object(local_control, "WAKE_TIME", 0.1):
+        # the switch does nothing: the power key
+        fake.react = {"/sec/tv/virtualremote": lambda _body: fake.report(SWITCH, {"value": False})}
+        assert [path for path, _ in await call("turn_off")] == [SWITCH, "/sec/tv/virtualremote"]
+        assert how() == "by the power key"
+
+        # Wake-on-LAN, with the address the TV told
+        with pytest.raises(HomeAssistantError):
+            await call("turn_on")
+        entry.runtime_data.active_apps.rest.mac = "cc:20:ac:00:00:01"
+        loop = asyncio.get_running_loop()
+
+        def wake(mac: str, broadcast: str) -> None:
+            assert (mac, broadcast) == ("CC:20:AC:00:00:01", "255.255.255.255")
+            loop.call_soon_threadsafe(fake.report, SWITCH, {"value": True})
+
+        with patch.object(local_control, "send_magic_packet", wake), patch.object(local_control, "WAKE_TIME", 5):
+            await call("turn_on")
+        assert hass.states.get(player).state == "idle" and how() == "by Wake-on-LAN"
 
 
 async def test_unplugged_tv_is_off(hass: HomeAssistant, setup, fake) -> None:  # noqa: F811

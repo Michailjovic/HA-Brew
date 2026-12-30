@@ -312,6 +312,15 @@
     },
     "local_control_command": {
       "message": "The TV did not take the command: {error}"
+    },
+    "local_control_wake": {
+      "message": "The TV did not turn on, neither over local control nor by Wake-on-LAN. Check the setting that lets the TV be turned on over the network."
+    },
+    "unknown_source": {
+      "message": "The TV has no source called {source}."
+    },
+    "unsupported_media": {
+      "message": "Only keys (type send_key, for example KEY_HOME or KEY_DOWN+KEY_ENTER) and apps (type app, the application id) can be sent."
     }
   },
   "options": {

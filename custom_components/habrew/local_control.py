@@ -19,6 +19,7 @@ import secrets
 import time
 import uuid
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from functools import partial
 from typing import TYPE_CHECKING, Any
@@ -38,7 +39,8 @@ from homeassistant.requirements import (
 )
 
 from .active_app import GONE
-from .const import CONF_LOCAL_CONTROL, DOMAIN
+from .const import CONF_BROADCAST, CONF_LOCAL_CONTROL, CONF_MAC, DOMAIN
+from .drivers.wol import normalize_mac, send_magic_packet
 from .platforms import tv_device_info
 
 if TYPE_CHECKING:
@@ -60,6 +62,12 @@ CONNECT_WAIT = 10  # seconds after each of them
 PAIR_ATTEMPTS = 2
 RELOAD_GRACE = 30  # seconds the TV stays connected without its config entry (reload)
 RESET_SETTLE = 5  # seconds before a TV without an owner is asked for a PIN
+
+REACTION = 5  # seconds the TV gets to do what it was told, before it is told in another way
+WAKE_TIME = 25  # seconds after Wake-on-LAN
+VOLUME_FRESH = 3  # seconds our own last volume counts as current (the TV does not report changes at once)
+KEY_GAP = 0.25
+KEY_RX = re.compile(r"KEY_[A-Z0-9_]+")
 
 # the TV's own SmartThings service and the last thing it logged
 TV_LOG = "/devicelog/connectioninfo"
@@ -525,6 +533,8 @@ class LocalControl:
         self.enabled = bool(coordinator.config_entry.options.get(CONF_LOCAL_CONTROL)) and not coordinator.is_webos
         self._device: Any = None  # CloudDevice
         self._listeners: list[CALLBACK_TYPE] = []
+        self._volume_lock = asyncio.Lock()
+        self._volume_at = float("-inf")  # time.monotonic() when we set the volume
 
     async def async_start(self) -> None:
         entry = self.coordinator.config_entry
@@ -604,22 +614,132 @@ class LocalControl:
             return None
         if state.content_input == "webapp":
             return state.content_title or state.app_id
+        if state.content_input is None:
+            return None  # just connected
         current = "dtv" if state.content_input == "dtv" else state.input_source
         return dict(state.input_sources).get(current) or state.content_title or current
 
-    async def async_command(self, command: str, *args: Any) -> None:
+    async def async_command(self, command: str, *args: Any, **kwargs: Any) -> None:
         """Call a command of the library, e.g. ``select_input``."""
         errors = importlib.import_module("aiosamstream.exceptions")
         try:
             if not self.connected:
                 raise errors.OcfNotConnectedError("the TV is not connected")
-            await getattr(self._device, command)(*args)
+            await getattr(self._device, command)(*args, **kwargs)
         except errors.SamstreamError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="local_control_command",
                 translation_placeholders={"error": str(err)},
             ) from err
+
+    async def _async_until(self, check: Callable[[], bool], seconds: float) -> bool:
+        """Wait until the TV reports something."""
+        done = asyncio.Event()
+
+        @callback
+        def look() -> None:
+            if check():
+                done.set()
+
+        remove = self.async_add_listener(look)
+        try:
+            look()
+            async with asyncio.timeout(seconds):
+                await done.wait()
+        except TimeoutError:
+            return False
+        finally:
+            remove()
+        return True
+
+    def _note(self, event: str, detail: str) -> None:
+        if self._device is not None:
+            self._device.note(event, detail)
+
+    async def async_turn_off(self) -> None:
+        if self.power is False:
+            return
+        await self.async_command("set_power", on=False)
+        if await self._async_until(lambda: self.power is False, REACTION):
+            self._note("turned off", "by the switch")
+            return
+        await self.async_command("send_key", "KEY_POWER")
+        done = await self._async_until(lambda: self.power is False, REACTION)
+        self._note("turned off", "by the power key" if done else "no, neither by the switch nor by the power key")
+
+    async def async_turn_on(self) -> None:
+        """Over the connection the TV keeps in standby; Wake-on-LAN when that is not enough."""
+        if self.power:
+            return
+        if self.connected:
+            await self.async_command("set_power", on=True)
+            if await self._async_until(lambda: self.power is True, REACTION):
+                self._note("turned on", "by the switch")
+                return
+        options, polls = self.coordinator.config_entry.options, self.coordinator.active_apps
+        mac = options.get(CONF_MAC) or (polls.rest.mac if polls is not None else None)
+        try:
+            packet = normalize_mac(mac or "")
+        except ValueError:
+            packet = None
+        if packet is not None:
+            await self.hass.async_add_executor_job(
+                send_magic_packet, packet, options.get(CONF_BROADCAST) or "255.255.255.255"
+            )
+            if await self._async_until(lambda: self.power is True, WAKE_TIME):
+                self._note("turned on", "by Wake-on-LAN")
+                return
+        self._note("turned on", "no")
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="local_control_wake")
+
+    def _set_audio(self, **values: Any) -> None:
+        """Show what we have set; the TV itself is asked only every 20 seconds."""
+        self._device.state = replace(self._device.state, **values)
+        self._changed()
+
+    async def async_set_volume(self, level: int) -> None:
+        async with self._volume_lock:
+            await self._async_set_volume(level)
+
+    async def _async_set_volume(self, level: int) -> None:
+        level = max(0, min(100, level))
+        await self.async_command("set_volume", level)
+        self._volume_at = time.monotonic()
+        self._set_audio(volume=level)
+
+    async def async_step_volume(self, step: int) -> None:
+        """From what the TV has now: somebody may have used the remote meanwhile."""
+        async with self._volume_lock:
+            if time.monotonic() - self._volume_at > VOLUME_FRESH:
+                await self.async_command("get", "/sec/tv/audio")
+            state = self.state
+            if state is not None and state.volume is not None:
+                await self._async_set_volume(state.volume + step)
+
+    async def async_mute(self, muted: bool) -> None:
+        await self.async_command("set_mute", muted=muted)
+        self._set_audio(muted=muted)
+
+    async def async_send_keys(self, keys: list[str]) -> None:
+        for number, key in enumerate(keys):
+            if number:
+                await asyncio.sleep(KEY_GAP)
+            await self.async_command("send_key", key)
+
+    async def async_open(self, app_id: str) -> bool:
+        """Open an app; False = the TV did not show it."""
+        if self.power is False:
+            await self.async_turn_on()
+            await self._async_until(lambda: self.connected, REACTION)
+        await self.async_command("launch_app", app_id)
+        return await self._async_until(lambda: self.app_id == app_id, REACTION)
+
+    @property
+    def app_id(self) -> str | None:
+        """Of the app on screen; None = something else or not known."""
+        state = self.state
+        return state.app_id if state is not None and state.power and state.content_input == "webapp" else None
 
 
 class LocalEntity(Entity):

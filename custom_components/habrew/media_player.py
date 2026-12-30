@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.media_player import (
     MediaPlayerDeviceClass,
@@ -15,25 +15,44 @@ from homeassistant.components.media_player import (
 )
 from homeassistant.const import STATE_OFF, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
 
+from .const import DOMAIN
 from .coordinator import HabrewConfigEntry, HabrewCoordinator
+from .local_control import KEY_RX
+from .messages import messages_subentry
 from .platforms import tv_device_info
 from .playback import Playback
-from .stremio import webos_entity
+from .stremio import SAMSUNG_APP, webos_entity
+
+if TYPE_CHECKING:
+    from .local_control import LocalControl
 
 PARALLEL_UPDATES = 0
 STATES = {"playing": MediaPlayerState.PLAYING, "paused": MediaPlayerState.PAUSED, "idle": MediaPlayerState.IDLE}
 EPISODE_RX = re.compile(r"S(\d+):E(\d+)(?: – (.+))?")
 CONTROLS = MediaPlayerEntityFeature.PLAY | MediaPlayerEntityFeature.PAUSE
+LOCAL_CONTROLS = (
+    MediaPlayerEntityFeature.TURN_ON
+    | MediaPlayerEntityFeature.TURN_OFF
+    | MediaPlayerEntityFeature.VOLUME_SET
+    | MediaPlayerEntityFeature.VOLUME_STEP
+    | MediaPlayerEntityFeature.VOLUME_MUTE
+    | MediaPlayerEntityFeature.SELECT_SOURCE
+    | MediaPlayerEntityFeature.PLAY_MEDIA
+)
+STREMIO = "Stremio"
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: HabrewConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     coordinator = entry.runtime_data
-    if coordinator.playback.apps or coordinator.stremio.enabled:
+    if coordinator.local.enabled:
+        async_add_entities([LocalTvPlayer(coordinator)])
+    elif coordinator.playback.apps or coordinator.stremio.enabled:
         async_add_entities([TvPlayer(coordinator)])
 
 
@@ -180,3 +199,123 @@ class TvPlayer(MediaPlayerEntity):
 
     async def async_media_seek(self, position: float) -> None:
         self._command("seek", max(position, 0.0))
+
+
+class LocalTvPlayer(TvPlayer):
+    """With local control (Samsung) the TV itself is controlled as well."""
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self._local.async_add_listener(self.async_write_ha_state))
+
+    @property
+    def _local(self) -> LocalControl:
+        return self._coordinator.local
+
+    @property
+    def supported_features(self) -> MediaPlayerEntityFeature:
+        return super().supported_features | LOCAL_CONTROLS
+
+    @property
+    def state(self) -> MediaPlayerState:
+        return MediaPlayerState.OFF if self._local.power is False else super().state
+
+    def _tv_is_on(self) -> bool:
+        return self._local.power is True
+
+    @property
+    def app_name(self) -> str | None:
+        return super().app_name or self.source
+
+    @property
+    def app_id(self) -> str | None:
+        return self._local.app_id
+
+    # ------------------------------------------------------------------ power and volume
+
+    async def async_turn_on(self) -> None:
+        await self._local.async_turn_on()
+
+    async def async_turn_off(self) -> None:
+        await self._local.async_turn_off()
+
+    @property
+    def volume_level(self) -> float | None:
+        state = self._local.state
+        return state.volume / 100 if state is not None and state.volume is not None else None
+
+    @property
+    def is_volume_muted(self) -> bool | None:
+        state = self._local.state
+        return state.muted if state is not None else None
+
+    async def async_set_volume_level(self, volume: float) -> None:
+        await self._local.async_set_volume(round(volume * 100))
+
+    async def async_volume_up(self) -> None:
+        await self._local.async_step_volume(1)
+
+    async def async_volume_down(self) -> None:
+        await self._local.async_step_volume(-1)
+
+    async def async_mute_volume(self, mute: bool) -> None:
+        await self._local.async_mute(mute)
+
+    # ------------------------------------------------------------------ apps, inputs, keys
+
+    def _apps(self) -> dict[str, str]:
+        """name -> application id"""
+        coordinator = self._coordinator
+        hidden = messages_subentry(coordinator)
+        apps = {
+            sub.title: app_id
+            for sid, sub in coordinator.app_subentries.items()
+            if sid != hidden and (app_id := coordinator.app_id(sid))
+        }
+        if coordinator.stremio.enabled:
+            apps.setdefault(STREMIO, SAMSUNG_APP)
+        return apps
+
+    def _inputs(self) -> dict[str, str]:
+        """name -> id; a name the TV uses twice gets its id added."""
+        inputs: dict[str, str] = {}
+        for ident, name in getattr(self._local.state, "input_sources", ()):
+            inputs[name if name not in inputs else f"{name} ({ident})"] = ident
+        return inputs
+
+    @property
+    def source_list(self) -> list[str]:
+        return [*self._apps(), *self._inputs()]
+
+    @property
+    def source(self) -> str | None:
+        shown = self._local.app_id
+        return next((name for name, app_id in self._apps().items() if app_id == shown), None) or self._local.on_screen
+
+    async def async_select_source(self, source: str) -> None:
+        if (app_id := self._apps().get(source)) is not None:
+            await self._async_open(app_id)
+        elif (ident := self._inputs().get(source)) is not None:
+            await self._local.async_command("select_input", ident)
+        else:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="unknown_source", translation_placeholders={"source": source}
+            )
+
+    async def _async_open(self, app_id: str) -> None:
+        if await self._local.async_open(app_id):
+            self._coordinator.messages.async_app_opened(app_id)
+        else:  # the way that needs Developer Mode
+            await self._coordinator.async_launch(app_id)
+
+    async def async_play_media(self, media_type: MediaType | str, media_id: str, **kwargs: Any) -> None:
+        """``send_key``: keys of the remote, e.g. KEY_HOME or KEY_DOWN+KEY_ENTER; ``app``: an application id."""
+        if media_type == "send_key":
+            keys = [key.strip().upper() for key in re.split(r"[+,]", media_id)]
+            if all(KEY_RX.fullmatch(key) for key in keys):
+                await self._local.async_send_keys(keys)
+                return
+        elif media_type == MediaType.APP:
+            await self._async_open(media_id)
+            return
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="unsupported_media")

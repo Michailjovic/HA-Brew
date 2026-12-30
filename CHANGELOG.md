@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.12.0b5] - 2026-12-30
+
+### Added
+- Local control: **the media player of the TV now controls the TV itself**: turning it on and off, volume, mute, and opening apps (*source*: the managed apps, Stremio and the inputs the TV names). It keeps showing what Nuvio or Stremio plays. Not tried on a real TV by HA-Brew yet, above all turning on and the keys.
+  - Turning on goes over the connection the TV keeps in standby; when that is not enough, by Wake-on-LAN.
+  - An app the TV does not show within 5 seconds is started over Developer Mode instead.
+  - Keys of the remote: action `media_player.play_media` with the type `send_key`, for example `KEY_HOME` or `KEY_DOWN+KEY_ENTER`.
+  - The attribute `journal` of *Local control* says which way turned the TV on or off.
+- Local control: `sensor.<tv>_active_app` knows every managed app on screen, not only those that report playback.
+
 ## [0.12.0b4] - 2026-12-30
 
 ### Fixed

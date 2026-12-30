@@ -306,6 +306,10 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
         release = self.data.releases.get(subentry_id)
         return release.app_id if release and release.app_id else None
 
+    def subentry_of(self, app_id: str | None) -> str | None:
+        """The managed app with this application id."""
+        return next((sid for sid in self.app_subentries if app_id and self.app_id(sid) == app_id), None)
+
     def _is_done(self, subentry_id: str) -> bool:
         """HA-Brew installed exactly the current release and the TV still reports the version from then."""
         release = self.data.releases.get(subentry_id)

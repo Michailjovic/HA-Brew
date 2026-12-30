@@ -100,9 +100,14 @@ class ActiveAppSensor(CoordinatorEntity[ActiveAppCoordinator], SensorEntity):
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         self.async_on_remove(self.coordinator.main.playback.async_add_listener(self.async_write_ha_state))
+        if self.coordinator.main.local.enabled:
+            self.async_on_remove(self.coordinator.main.local.async_add_listener(self.async_write_ha_state))
 
     @property
     def native_value(self) -> str:
+        local = self.coordinator.main.local
+        if local.connected and local.power is False:
+            return STATE_OFF
         if visible := self.coordinator.visible:
             return self._titles.get(visible, STATE_OTHER)
         data = self.coordinator.data
@@ -127,7 +132,7 @@ class LocalOnScreenSensor(LocalEntity, SensorEntity):
 
     @property
     def available(self) -> bool:
-        return self._local.connected or self._local.power is False
+        return self._local.power is False or self._local.on_screen is not None
 
     @property
     def native_value(self) -> str | None:

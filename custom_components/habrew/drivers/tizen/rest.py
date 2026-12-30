@@ -35,6 +35,7 @@ class TizenRest:
         self._session = session
         self._host = host
         self._base: str | None = None
+        self.mac: str | None = None  # of its Wi-Fi, for Wake-on-LAN
 
     async def app_status(self, app_id: str) -> AppStatus | None:
         """Status of one app, or None if the TV does not know it."""
@@ -45,7 +46,9 @@ class TizenRest:
     async def power_state(self) -> str | None:
         """ "on", "standby", or None if the TV answers without saying (then it is on)."""
         device = (await self._get("/api/v2/") or {}).get("device")
-        state = device.get("PowerState") if isinstance(device, dict) else None
+        device = device if isinstance(device, dict) else {}
+        self.mac = str(device.get("wifiMac") or "") or self.mac
+        state = device.get("PowerState")
         return str(state).lower() if state else None
 
     async def _get(self, path: str) -> dict[str, Any] | None:

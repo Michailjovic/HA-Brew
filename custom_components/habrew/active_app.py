@@ -56,7 +56,10 @@ class ActiveAppCoordinator(DataUpdateCoordinator[ActiveApps]):
     @property
     def visible(self) -> str | None:
         """App on screen. Newer TVs (seen on Tizen 9) answer visible=false for every app; there only apps
-        that report playback are recognized."""
+        that report playback are recognized, unless local control knows better."""
+        local = self.main.local
+        if local.connected and local.on_screen is not None:
+            return self.main.subentry_of(local.app_id)
         reporting = self.main.playback
         if self.data is None or not self.data.reachable:
             return reporting.on_screen(self._polled_at)  # opened since the TV last did not answer

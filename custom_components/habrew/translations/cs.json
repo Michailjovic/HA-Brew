@@ -312,6 +312,15 @@
     },
     "local_control_command": {
       "message": "Televize příkaz nepřijala: {error}"
+    },
+    "local_control_wake": {
+      "message": "Televize se nezapnula, ani místním ovládáním, ani přes Wake-on-LAN. Zkontroluj v televizi nastavení, které ji dovolí zapnout po síti."
+    },
+    "unknown_source": {
+      "message": "Televize nemá zdroj {source}."
+    },
+    "unsupported_media": {
+      "message": "Poslat jde jen klávesy (typ send_key, třeba KEY_HOME nebo KEY_DOWN+KEY_ENTER) a aplikace (typ app, ID aplikace)."
     }
   },
   "options": {
