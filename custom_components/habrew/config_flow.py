@@ -482,7 +482,7 @@ class HabrewOptionsFlow(OptionsFlow):
         return await self.async_step_local_control_ready()
 
     async def async_step_local_control_on(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self._local_menu("local_control_on", ["local_release"])
+        return self._local_menu("local_control_on", ["local_connect", "local_release"])
 
     async def async_step_local_control_ready(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Paired, but the dialog was closed before the end."""
@@ -513,6 +513,18 @@ class HabrewOptionsFlow(OptionsFlow):
 
     async def async_step_local_not_connected(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return self._local_menu("local_not_connected", ["local_pair"])
+
+    async def async_step_local_unstable(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """The TV belongs to Home Assistant, but is not connected."""
+        return self._local_menu("local_unstable", ["local_connect", "local_done", "local_release"])
+
+    async def async_step_local_connect(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        entry = self.config_entry
+        self._start_job(self._cloud.async_connect_again(entry.entry_id, entry.data[CONF_HOST]))
+        return await self.async_step_local_connecting()
+
+    async def async_step_local_connecting(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self._local_progress("local_connecting", "local_done")
 
     async def async_step_local_owned(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return self._local_menu("local_owned", ["local_check", "local_reset"])

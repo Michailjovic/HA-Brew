@@ -356,8 +356,9 @@
       },
       "local_control_on": {
         "title": "Místní ovládání",
-        "description": "Místní ovládání **{name}** je zapnuté.",
+        "description": "Místní ovládání **{name}** je zapnuté. Když je televize zapnutá a *Místní ovládání* přesto ukazuje *Odpojeno*, nech ji připojit znovu. PIN není potřeba.",
         "menu_options": {
+          "local_connect": "Připojit televizi znovu",
           "local_release": "Vrátit televizi"
         }
       },
@@ -434,6 +435,15 @@
           "local_pair": "Zkusit znovu"
         }
       },
+      "local_unstable": {
+        "title": "Televize se neudrží připojená",
+        "description": "**{name}** patří tomuto Home Assistantu, ale teď k němu není připojená.\n\nNech ji zapnutou a vyber **Připojit televizi znovu**, PIN není potřeba. Když to nepomůže, odpoj ji nejdřív na minutu ze zásuvky. Co televize řekla, je v atributu `journal` entity *Místní ovládání*.",
+        "menu_options": {
+          "local_connect": "Připojit televizi znovu",
+          "local_done": "Nechat zapnuté a počkat na televizi",
+          "local_release": "Vrátit televizi"
+        }
+      },
       "local_reset_failed": {
         "title": "Televizi se nepodařilo převzít",
         "description": "Nejčastěji nikdo včas nestiskl OK. Televizi můžeš také odebrat v aplikaci SmartThings a zkontrolovat znovu.\n\n`{error}`",
@@ -467,6 +477,7 @@
     },
     "progress": {
       "local_pairing": "Páruji {name} a čekám, až se připojí. Může to trvat až dvě minuty. Nech televizi zapnutou.",
+      "local_connecting": "Žádám {name}, aby se znovu připojila, a ověřuji, že spojení vydrží. Může to trvat až dvě minuty. Nech televizi zapnutou.",
       "local_resetting": "{name} se ptá na obrazovce. Potvrď OK na ovladači."
     }
   },

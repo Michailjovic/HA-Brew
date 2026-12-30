@@ -1618,4 +1618,6 @@ a.btn { text-decoration:none; }
 }
 `;
 
-customElements.define("ha-brew-panel", HaBrewPanel);
+if (!customElements.get("ha-brew-panel")) {
+  customElements.define("ha-brew-panel", HaBrewPanel);
+}

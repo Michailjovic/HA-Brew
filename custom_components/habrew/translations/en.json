@@ -356,8 +356,9 @@
       },
       "local_control_on": {
         "title": "Local control",
-        "description": "Local control of **{name}** is on.",
+        "description": "Local control of **{name}** is on. If the TV is on and *Local control* still shows *Disconnected*, let it connect again; no PIN is needed.",
         "menu_options": {
+          "local_connect": "Connect the TV again",
           "local_release": "Give the TV back"
         }
       },
@@ -434,6 +435,15 @@
           "local_pair": "Try again"
         }
       },
+      "local_unstable": {
+        "title": "The TV does not stay connected",
+        "description": "**{name}** belongs to this Home Assistant, but is not connected to it now.\n\nLeave it on and choose **Connect the TV again**; no PIN is needed. If it does not help, unplug the TV from the mains for a minute first. What the TV said is in the attribute `journal` of the entity *Local control*.",
+        "menu_options": {
+          "local_connect": "Connect the TV again",
+          "local_done": "Leave it on and wait for the TV",
+          "local_release": "Give the TV back"
+        }
+      },
       "local_reset_failed": {
         "title": "The TV was not taken over",
         "description": "Most often OK was not pressed in time. You can also remove the TV in the SmartThings app and check again.\n\n`{error}`",
@@ -467,6 +477,7 @@
     },
     "progress": {
       "local_pairing": "Pairing {name} and waiting until it connects. This can take up to two minutes. Leave the TV on.",
+      "local_connecting": "Asking {name} to connect again and checking that it stays connected. This can take up to two minutes. Leave the TV on.",
       "local_resetting": "{name} asks on its screen. Confirm with OK on the remote."
     }
   },

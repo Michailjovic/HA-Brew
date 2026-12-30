@@ -13,9 +13,12 @@ from __future__ import annotations
 import asyncio
 import importlib
 import logging
+import re
 import secrets
+import time
 import uuid
 from collections.abc import Callable
+from datetime import UTC, datetime
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
@@ -43,6 +46,9 @@ PORT = 5684  # the TV gets this address when it is paired
 STORAGE_VERSION = 1
 DATA_CLOUD = "local_cloud"
 DIAL_IN_TIMEOUT = 90  # seconds a paired TV may take to connect
+HOLD_TIME = 25  # seconds a new connection has to last; some TVs hang up soon after pairing and stay away
+CONNECT_ATTEMPTS = 3  # times the TV gets the address again
+CONNECT_WAIT = 10  # seconds after each of them
 PAIR_ATTEMPTS = 2
 RELOAD_GRACE = 30  # seconds the TV stays connected without its config entry (reload)
 RESET_SETTLE = 5  # seconds before a TV without an owner is asked for a PIN
@@ -163,6 +169,16 @@ class LocalCloud:
             if known is device and (listener := self._listeners.get(entry_id)):
                 listener()
 
+    def _allow(self, server: Any, entry_id: str, token: str) -> Any:
+        """The TV of this config entry; one that is served already stays connected."""
+        if (device := server.devices.get(entry_id)) is not None and device.token_matches(token):
+            return device
+        device = server.allow(entry_id, token)
+        entry = self.hass.config_entries.async_get_entry(entry_id)
+        # the answer to its keep-alive that only TVs of 2022 (Tizen 6.5) want makes newer ones hang up
+        device.standard_only = entry is not None and _major(entry.data.get("platform_version")) >= 7
+        return device
+
     def _set_problem(self, problem: str | None) -> None:
         self.problem = problem
         for known in (PROBLEM_LIBRARY, PROBLEM_PORT):
@@ -194,8 +210,7 @@ class LocalCloud:
             return None
         self._set_problem(None)
         self._listeners[entry_id] = listener
-        # after a reload the TV is still connected
-        return server.devices.get(entry_id) or server.allow(entry_id, tv["token"])
+        return self._allow(server, entry_id, tv["token"])
 
     @callback
     def async_detach(self, entry_id: str) -> None:
@@ -261,7 +276,7 @@ class LocalCloud:
         address = await network.async_get_source_ip(self.hass, target_ip=host)
         token = secrets.token_urlsafe(32)
         server = await self._async_serve(address, move=True)
-        device = server.allow(entry_id, token)
+        device = self._allow(server, entry_id, token)
         try:
             for attempt in range(PAIR_ATTEMPTS):
                 try:
@@ -301,6 +316,43 @@ class LocalCloud:
             if entry_id not in self._listeners:
                 await self._async_forget(entry_id)
             raise
+        await self._async_holds(device)
+
+    async def _async_holds(self, device: Any) -> None:
+        await asyncio.sleep(HOLD_TIME)
+        if not device.connected:
+            raise LocalControlError("unstable")
+
+    async def async_connect_again(self, entry_id: str, host: str) -> None:
+        """A paired TV that stays away: read what it says about its cloud and give it our address again. No PIN."""
+        lib, data = await self.async_library(), await self._async_data()
+        tv = data["tvs"][entry_id]
+        address = await network.async_get_source_ip(self.hass, target_ip=host)
+        server = await self._async_serve(address, move=True)
+        device = self._allow(server, entry_id, tv["token"])
+        if tv["address"] != address:
+            tv["address"] = address
+            await self._async_save()
+        said: list[str] = []
+        try:
+            await self._async_run(
+                "unstable",
+                partial(
+                    _connect_again,
+                    importlib.import_module(f"{lib.__name__}.onboard"),
+                    (host, data["owner_uuid"], tv["owner_psk"], tv.get("secure_port")),
+                    self._cis(address),
+                    tv["token"],
+                    lambda: device.connected,
+                    said,
+                ),
+            )
+        finally:
+            for line in said:
+                device.note("the TV says", line)
+                _LOGGER.info("Local control, the TV says: %s", line)
+            self._changed(device)
+        await self._async_holds(device)
 
     async def async_release(self, entry_id: str, host: str) -> None:
         """Give the TV back, so that it can be added to SmartThings again."""
@@ -337,6 +389,72 @@ class LocalCloud:
             raise LocalControlError(reason, err) from err
 
 
+_PROVISIONING = "x.com.samsung.provisioning."
+_TV_LOG_RX = re.compile(r"\b(\d{9,11}) ([A-Z]{2}\d{2}(?:-\d+)?)\b")
+
+
+def _connect_again(
+    onboard: Any, owner: tuple[Any, ...], cis: str, token: str, connected: Callable[[], bool], said: list[str]
+) -> None:
+    """Blocking. Writes only while the TV is not connected: a write makes a connected TV hang up."""
+    session, coap = onboard._open_owner(*owner)
+    try:
+        said.append(_cloud_report(onboard, coap, cis))
+        for _ in range(CONNECT_ATTEMPTS):
+            if connected():
+                return
+            # the TV drops the address unless a setup session was opened just before
+            setup = {f"{_PROVISIONING}sessionid": f"habrew{int(time.time() * 10) % 1000000:06d}"}
+            coap.post(onboard.PROVISIONING, setup, query="if=oic.if.a")
+            coap.post(onboard.PROVISIONING, {f"{_PROVISIONING}tncagreed": True, **setup}, query="if=oic.if.a")
+            coap.post(
+                onboard.CLOUD_CONF,
+                {
+                    "apn": "samstream",
+                    "cis": cis,
+                    "at": token,
+                    "x.com.samsung.clientid": "samstream",
+                    "x.com.samsung.uid": "samstream",
+                    "x.com.samsung.refreshtoken": token,
+                    "x.com.samsung.iatt": 1,
+                },
+            )
+            end = time.monotonic() + CONNECT_WAIT
+            while not connected() and time.monotonic() < end:
+                time.sleep(0.25)
+        if not connected():
+            said.append(_cloud_report(onboard, coap, cis))
+    finally:
+        session.close()
+
+
+def _cloud_report(onboard: Any, coap: Any, cis: str) -> str:
+    """What the TV knows about its cloud, without tokens, addresses and ids."""
+
+    def read(href: str) -> dict[str, Any]:
+        try:
+            body = coap.get(href)
+        except Exception as err:  # noqa: BLE001 - only information, whatever the TV answers
+            _LOGGER.debug("The TV did not answer %s: %s", href, err)
+            return {}
+        return body if isinstance(body, dict) else {}
+
+    setup, cloud, provisioning = (read(href) for href in (onboard.EASY_SETUP, onboard.CLOUD_CONF, onboard.PROVISIONING))
+    address = cloud.get("cis")
+    parts = [f"cloud address: {'ours' if address == cis else 'another' if address else 'none'}"]
+    for body, prefix, keys in (
+        (setup, "", ("ps", "lec", "x.com.samsung.tcstatus", "x.com.samsung.ncs")),
+        (cloud, "", ("clec", "x.com.samsung.tcresult")),
+        (provisioning, _PROVISIONING, ("tncagreed",)),
+    ):
+        parts += [f"{key.rpartition('.')[2]}={body[prefix + key]}" for key in keys if prefix + key in body]
+    log = _TV_LOG_RX.findall(str(provisioning.get(f"{_PROVISIONING}laststatus") or ""))
+    if log:
+        events = (f"{datetime.fromtimestamp(int(stamp), UTC):%H:%M:%S} {code}" for stamp, code in log)
+        parts.append(f"its log (UTC): {', '.join(events)}")
+    return "; ".join(parts)
+
+
 def get_cloud(hass: HomeAssistant) -> LocalCloud:
     """The one server of this Home Assistant (it starts with the first paired TV)."""
     domain_data = hass.data.setdefault(DOMAIN, {})
@@ -364,9 +482,6 @@ class LocalControl:
         entry = self.coordinator.config_entry
         cloud = get_cloud(self.hass)
         self._device = await cloud.async_attach(entry.entry_id, self._changed)
-        if self._device is not None:
-            # the answer to its keep-alive that only TVs of 2022 (Tizen 6.5) want makes newer ones hang up
-            self._device.standard_only = _major(entry.data.get("platform_version")) >= 7
         entry.async_on_unload(partial(cloud.async_detach, entry.entry_id))
         if self.coordinator.active_apps is not None:
             entry.async_on_unload(self.coordinator.active_apps.async_add_listener(self._tv_polled))

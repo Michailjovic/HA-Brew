@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.12.0b2] - 2026-12-30
+
+### Added
+- Local control of a Samsung TV: **Connect the TV again** (*Configure* → *Local control*), without a PIN, for a paired TV that hung up and stays away. A Samsung M70 (Tizen 9) did that 13 seconds after pairing. Whether this keeps it connected is not known yet. It also helps after the IP address of Home Assistant changes.
+- The attribute `journal` of *Local control* then also holds what the TV says about its cloud (no tokens, addresses or ids).
+
+### Fixed
+- Pairing reported success as soon as the TV connected, even if it hung up right after. It now waits whether the connection lasts and says so if it does not.
+- The browser log showed an error when the HA-Brew panel was loaded twice.
+
 ## [0.12.0b1] - 2026-12-30
 
 ### Added

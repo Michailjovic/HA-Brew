@@ -281,7 +281,9 @@ A Samsung TV tells what is on its screen, which input it shows and how picture a
 2. If the TV has an owner, remove it in the SmartThings app, or choose **Take the TV over** and confirm with **OK** on the remote.
 3. **Pair the TV** → **Submit** → enter the PIN from the TV's screen. It connects within two minutes.
 
-You get *On screen*, *Power*, *Local control* (the connection) and lists for *Input*, *Picture mode*, *Sound mode* and *Sound output*. The TV must reach port 5684 (TCP) of Home Assistant; with Docker use host networking. If the IP address of Home Assistant changes, give the TV back and pair it again.
+You get *On screen*, *Power*, *Local control* (the connection) and lists for *Input*, *Picture mode*, *Sound mode* and *Sound output*. The TV must reach port 5684 (TCP) of Home Assistant; with Docker use host networking. If the IP address of Home Assistant changes, choose **Connect the TV again** in the same place.
+
+**The TV is on, but *Local control* shows *Disconnected*:** the same place → **Connect the TV again**. No PIN is needed. The attribute `journal` of *Local control* then says what the TV knows about its cloud and how the connection ended.
 
 To return to SmartThings: the same place → **Give the TV back** (with the TV on), then add it in the SmartThings app. Do this before you uninstall HA-Brew.
 

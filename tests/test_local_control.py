@@ -127,6 +127,8 @@ async def fake(hass: HomeAssistant, socket_enabled, unused_tcp_port_factory):
         patch.object(local_control, "PORT", unused_tcp_port_factory()),
         patch.object(local_control, "DIAL_IN_TIMEOUT", 3),
         patch.object(local_control, "RESET_SETTLE", 0),
+        patch.object(local_control, "HOLD_TIME", 0.2),
+        patch.object(local_control, "CONNECT_WAIT", 0.5),
         patch.object(local_control.network, "async_get_source_ip", AsyncMock(return_value="127.0.0.1")),
         patch.object(ocf, "discover", lambda host: lib.discover(host)),
         patch.object(ocf, "trigger_pin", lambda host: lib.trigger_pin(host)),
@@ -344,6 +346,98 @@ async def test_dialog_closed_while_pairing(hass: HomeAssistant, setup, fake) -> 
     assert (await choose(hass, result, "local_done"))["type"] == "create_entry"
     await hass.async_block_till_done()
     assert entry.runtime_data.local.connected
+
+
+class OwnerSession:
+    """What the TV answers to its owner."""
+
+    def __init__(self, on_address=lambda _count: None) -> None:
+        self.on_address = on_address
+        self.posts: list[tuple[str, dict]] = []
+        self.closed = False
+        self.setup = "x.com.samsung.provisioning."
+
+    def get(self, href: str) -> dict:
+        written = [body for path, body in self.posts if path == "/CoapCloudConfResURI"]
+        if href == "/EasySetupResURI":
+            return {"ps": 12 if written else 0, "lec": 0, "di": DEVICE_ID}
+        if href == "/CoapCloudConfResURI":
+            return {"cis": written[-1]["cis"] if written else "", "at": "secret-token"}
+        log = f"CE81;samstream926787;MODEL;{DEVICE_ID} 1798644429 CS01,1798644441 CE20-3"
+        return {f"{self.setup}tncagreed": False, f"{self.setup}laststatus": log}
+
+    def post(self, href: str, body: dict, query: str | None = None) -> str:
+        self.posts.append((href, body))
+        if href == "/CoapCloudConfResURI":
+            self.on_address(sum(path == href for path, _ in self.posts))
+        return "2.04"
+
+    def close(self) -> None:
+        self.closed = True
+
+    def open(self, *_owner) -> tuple:
+        return self, self
+
+
+async def test_tv_hangs_up_after_pairing(hass: HomeAssistant, setup, fake) -> None:  # noqa: F811
+    """Pairing says so, keeps the key, and the TV can be connected again without a PIN."""
+    entry, _ = setup
+    result = await submit(hass, await start_flow(hass, entry, "local_pair"))
+    result = await submit(hass, result, pin="12345678")
+    async with asyncio.timeout(10):
+        while fake.owner is None:
+            await asyncio.sleep(0.02)
+    cloud = local_control.get_cloud(hass)
+    await fake.connect()
+    await fake.leave()
+    result = await finish(hass, result)
+    assert result["step_id"] == "local_unstable"
+    assert await cloud.async_is_paired(entry.entry_id) and not fake.lib.released
+
+    # it connects after the second time it gets the address; it is not written again then
+    loop = asyncio.get_running_loop()
+
+    def dial(count: int) -> None:
+        if count == 2:
+            asyncio.run_coroutine_threadsafe(fake.connect(), loop)
+
+    tv = OwnerSession(dial)
+    with patch("aiosamstream.ocf.onboard._open_owner", tv.open):
+        result = await finish(hass, await choose(hass, result, "local_connect"))
+    assert result["type"] == "create_entry", result
+    await hass.async_block_till_done()
+    addresses = [body for path, body in tv.posts if path == "/CoapCloudConfResURI"]
+    assert len(addresses) == 2 and tv.closed
+    assert addresses[0]["cis"] == fake.owner["cis"] and addresses[0]["at"] == fake.owner["access_token"]
+    assert entry.runtime_data.local.connected
+    (said,) = [line["detail"] for line in entry.runtime_data.local.journal if line["event"] == "the TV says"]
+    assert said == ("cloud address: none; ps=0; lec=0; tncagreed=False; its log (UTC): 15:27:09 CS01, 15:27:21 CE20-3")
+
+    # connected: only read
+    tv = OwnerSession()
+    with patch("aiosamstream.ocf.onboard._open_owner", tv.open):
+        result = await finish(hass, await start_flow(hass, entry, "local_connect"))
+    assert result["type"] == "create_entry" and not tv.posts
+
+
+async def test_tv_stays_away(hass: HomeAssistant, setup, fake) -> None:  # noqa: F811
+    entry, _ = setup
+    await pair(hass, entry, fake)
+    await fake.leave()
+    await until(hass, lambda: not entry.runtime_data.local.connected)
+    with patch("aiosamstream.ocf.onboard._open_owner", side_effect=OcfOnboardError("no secure port")):
+        result = await finish(hass, await start_flow(hass, entry, "local_connect"))
+    assert result["step_id"] == "local_unstable"
+
+    tv = OwnerSession()
+    with patch("aiosamstream.ocf.onboard._open_owner", tv.open):
+        result = await finish(hass, await choose(hass, result, "local_connect"))
+    assert result["step_id"] == "local_unstable" and tv.closed
+    journal = hass.states.get(entity(hass, entry, "connected", "binary_sensor")).attributes["journal"]
+    before, after = (line["detail"] for line in journal if line["event"] == "the TV says")
+    assert before.startswith("cloud address: none; ps=0") and after.startswith("cloud address: ours; ps=12")
+    assert "secret-token" not in str(journal) and DEVICE_ID not in str(journal)
+    assert await local_control.get_cloud(hass).async_is_paired(entry.entry_id)
 
 
 async def test_tv_of_somebody_else(hass: HomeAssistant, setup, fake) -> None:  # noqa: F811
