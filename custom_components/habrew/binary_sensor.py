@@ -24,18 +24,17 @@ async def async_setup_entry(
 
 
 class LocalPower(LocalEntity, BinarySensorEntity):
-    """What the TV itself reports."""
+    """What the TV itself reports; without its connection what its REST API says."""
 
     _attr_device_class = BinarySensorDeviceClass.POWER
 
     @property
     def available(self) -> bool:
-        return self._local.connected
+        return self._local.power is not None
 
     @property
     def is_on(self) -> bool | None:
-        state = self._local.state
-        return state.power if state else None
+        return self._local.power
 
 
 class LocalConnected(LocalEntity, BinarySensorEntity):

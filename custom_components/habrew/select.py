@@ -6,7 +6,7 @@ from typing import Any
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -38,7 +38,22 @@ async def async_setup_entry(
     if (sid := messages_subentry(entry.runtime_data)) is not None:
         async_add_entities([PowerOnAppSelect(entry.runtime_data, sid)])
     if entry.runtime_data.local.enabled:
-        async_add_entities(LocalSelect(entry.runtime_data, *what) for what in LOCAL_SELECTS)
+        _add_local_selects(entry, async_add_entities)
+
+
+def _add_local_selects(entry: HabrewConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
+    """Each one once the TV names its choices: a monitor without inputs gets no list of inputs."""
+    coordinator, waiting = entry.runtime_data, list(LOCAL_SELECTS)
+
+    @callback
+    def add() -> None:
+        state = coordinator.local.state
+        for what in [what for what in waiting if getattr(state, what[2], None)]:
+            waiting.remove(what)
+            async_add_entities([LocalSelect(coordinator, *what)])
+
+    entry.async_on_unload(coordinator.local.async_add_listener(add))
+    add()
 
 
 class PowerOnAppSelect(CoordinatorEntity[HabrewCoordinator], SelectEntity):

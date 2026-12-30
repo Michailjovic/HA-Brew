@@ -23,6 +23,7 @@ from homeassistant.requirements import RequirementsNotFound
 from custom_components.habrew import local_control
 from custom_components.habrew.const import DOMAIN
 from custom_components.habrew.diagnostics import async_get_config_entry_diagnostics
+from custom_components.habrew.drivers.base import DeviceError
 
 from .test_update import setup  # noqa: F401  (fixture)
 
@@ -252,7 +253,11 @@ async def test_pair_and_use(hass: HomeAssistant, setup, fake, hass_storage) -> N
     await until(hass, lambda: hass.states.get(screen).state == "PC")
     assert hass.states.get(source).state == "PC"
     # the TV did not report its picture modes
-    assert hass.states.get(entity(hass, entry, "picture_mode", "select")).state == "unavailable"
+    assert entity(hass, entry, "picture_mode", "select") is None
+    fake.bodies["/sec/tv/mode/picture"] = modes("modeMovie", modeMovie="Movie", modeEco="Eco")
+    fake.report("/sec/tv/mode/picture", fake.bodies["/sec/tv/mode/picture"])
+    await until(hass, lambda: entity(hass, entry, "picture_mode", "select") is not None)
+    assert hass.states.get(entity(hass, entry, "picture_mode", "select")).state == "Movie"
 
     fake.report(SWITCH, {"value": False})
     await until(hass, lambda: hass.states.get(screen).state == "off")
@@ -307,6 +312,49 @@ async def test_standby_is_left_alone(hass: HomeAssistant, setup, fake) -> None: 
         fake.power.return_value = "on"
         await apps.async_refresh()
         await until(hass, lambda: SWITCH in fake.asked)
+
+
+async def test_unplugged_tv_is_off(hass: HomeAssistant, setup, fake) -> None:  # noqa: F811
+    """Without power the TV does not close its connection."""
+    entry, _ = setup
+    await pair(hass, entry, fake)
+    local, apps = entry.runtime_data.local, entry.runtime_data.active_apps
+    power, screen = entity(hass, entry, "power", "binary_sensor"), entity(hass, entry, "on_screen", "sensor")
+    connected = entity(hass, entry, "connected", "binary_sensor")
+    await apps.async_refresh()
+    await until(hass, lambda: hass.states.get(screen).state == "YouTube")
+
+    fake.power.side_effect = DeviceError("no answer")
+    await apps.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get(connected).state == "on" and hass.states.get(power).state == "on"  # may be a hiccup
+    await apps.async_refresh()
+    await hass.async_block_till_done()
+    assert local._device.connected  # as far as the connection knows
+    assert [hass.states.get(name).state for name in (connected, power, screen)] == ["off", "off", "off"]
+
+    # plugged in again: on, before it connects, too
+    await fake.leave()
+    await until(hass, lambda: not local._device.connected)
+    fake.power.side_effect = None
+    await apps.async_refresh()
+    await hass.async_block_till_done()
+    assert [hass.states.get(name).state for name in (connected, power, screen)] == ["off", "on", "unavailable"]
+    await fake.connect()
+    await until(hass, lambda: hass.states.get(screen).state == "YouTube")
+
+
+async def test_tv_without_rest_api(hass: HomeAssistant, setup, fake) -> None:  # noqa: F811
+    """Its silence there says nothing about local control."""
+    entry, _ = setup
+    fake.power.side_effect = DeviceError("no answer")
+    await pair(hass, entry, fake)
+    for _ in range(3):
+        await entry.runtime_data.active_apps.async_refresh()
+    await hass.async_block_till_done()
+    assert not entry.runtime_data.local._device.quiet
+    await until(hass, lambda: hass.states.get(entity(hass, entry, "on_screen", "sensor")).state == "YouTube")
+    assert hass.states.get(entity(hass, entry, "power", "binary_sensor")).state == "on"
 
 
 async def test_pairing_goes_wrong(hass: HomeAssistant, setup, fake, hass_storage) -> None:  # noqa: F811

@@ -31,12 +31,18 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
-from homeassistant.requirements import RequirementsNotFound, async_process_requirements
+from homeassistant.requirements import (
+    RequirementsNotFound,
+    async_clear_install_history,
+    async_process_requirements,
+)
 
+from .active_app import GONE
 from .const import CONF_LOCAL_CONTROL, DOMAIN
 from .platforms import tv_device_info
 
 if TYPE_CHECKING:
+    from .active_app import ActiveApps
     from .coordinator import HabrewCoordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -101,6 +107,7 @@ class LocalCloud:
                 await async_process_requirements(self.hass, DOMAIN, [REQUIREMENT], False)
                 self._lib = await self.hass.async_add_executor_job(importlib.import_module, LIBRARY)
             except (RequirementsNotFound, ImportError) as err:
+                async_clear_install_history(self.hass)  # otherwise only a restart of Home Assistant would try again
                 raise LocalControlError(PROBLEM_LIBRARY, err) from err
         return self._lib
 
@@ -541,15 +548,18 @@ class LocalControl:
 
     @callback
     def _tv_polled(self) -> None:
-        self._leave_alone()
+        self._changed()
+
+    @property
+    def _polled(self) -> ActiveApps | None:
+        """What the TV's REST API said last; None = nothing yet, or it never answers on this TV."""
+        polls = self.coordinator.active_apps
+        return polls.data if polls is not None and polls.answers else None
 
     @callback
     def _leave_alone(self) -> None:
         """Ask a TV in standby nothing: a TV asked all night did not wake up in the morning (Samstream #12)."""
-        if self._device is None or self.coordinator.active_apps is None:
-            return
-        polled = self.coordinator.active_apps.data
-        if polled is None:
+        if self._device is None or (polled := self._polled) is None:
             return
         if not polled.reachable:
             self._device.quiet = True
@@ -564,7 +574,17 @@ class LocalControl:
 
     @property
     def connected(self) -> bool:
-        return self._device is not None and self._device.connected
+        """A TV without power does not close its connection, so its silence elsewhere counts as well."""
+        polled = self._polled
+        gone = polled is not None and polled.unanswered >= GONE
+        return self._device is not None and self._device.connected and not gone
+
+    @property
+    def power(self) -> bool | None:
+        """From the TV itself, or whether its REST API says on while it is not connected."""
+        if (state := self.state) is not None and state.power is not None:
+            return state.power
+        return self._polled.reachable if self._polled is not None else None
 
     @property
     def state(self) -> Any | None:

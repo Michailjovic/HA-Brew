@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.12.0b4] - 2026-12-30
+
+### Fixed
+- Local control: a TV unplugged from the mains while it was on stayed *on* in Home Assistant, because it cannot say goodbye. After two checks without any answer (up to 30 seconds) it now counts as off.
+- *Power* and *On screen* show *off* instead of *unavailable* while a TV that is off is not connected.
+- A TV with its REST API turned off was never asked for its state over local control.
+- When the library could not be installed (no internet right after an update of Home Assistant), reloading HA-Brew did not help, only a restart did.
+
+### Changed
+- *Input*, *Picture mode*, *Sound mode* and *Sound output* appear once the TV names its choices. A Smart Monitor M70 names no inputs, so its *Input* can be deleted.
+- The fix from 0.12.0b3 is confirmed on a Samsung M70 (Tizen 9): the connection holds, also through standby.
+
 ## [0.12.0b3] - 2026-12-30
 
 ### Fixed

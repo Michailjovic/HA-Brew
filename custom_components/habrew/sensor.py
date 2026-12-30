@@ -127,12 +127,11 @@ class LocalOnScreenSensor(LocalEntity, SensorEntity):
 
     @property
     def available(self) -> bool:
-        return self._local.connected
+        return self._local.connected or self._local.power is False
 
     @property
     def native_value(self) -> str | None:
-        state = self._local.state
-        return STATE_OFF if state and state.power is False else self._local.on_screen
+        return STATE_OFF if self._local.power is False else self._local.on_screen
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
