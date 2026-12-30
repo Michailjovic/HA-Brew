@@ -157,7 +157,7 @@ Samsung TVs also get `sensor.<tv>_active_app`: the name of the HA-Brew app that 
 
 ### 3.5 Messages on the TV screen
 
-Home Assistant can show a text on the TV, over whatever is on screen. HA-Brew brings its own small app for it, *HA-Brew Messages*, which runs in the background and shows messages in the TV's own notification banner. (New in 0.11, beta.)
+Home Assistant can show a text on the TV, over whatever is on screen. HA-Brew brings its own small app for it, *HA-Brew Messages*, which runs in the background and shows messages in the TV's own notification banner.
 
 1. You need a Samsung certificate with the **Partner** privilege level ([3.3](#33-create-a-signing-certificate)). Only this app needs it, the others can keep theirs.
 2. In the panel: **TVs → Messages on the TV screen**, choose the certificate, tick **Install right away**. The app opens for a moment and closes again; that starts the service.
@@ -176,7 +176,7 @@ data:
 
 There is also the entity `notify.<tv>_messages` for `notify.send_message`. The action fails when the TV is off, so check first that the TV is on. While the TV is on but the app does not answer (the TV restarts it now and then), Home Assistant keeps trying for about 20 seconds. The app listens on port 8195 and accepts messages only with a token that HA-Brew writes into the package.
 
-**Open an app when the TV turns on** (new in 0.11.0b3): pencil icon next to *HA-Brew Messages* → **Open when the TV turns on**, or the entity `select.<tv>_app_opened_at_power_on`. Tick **Return to it when another app closes** (`switch.<tv>_return_to_power_on_app`, new in 0.11.0b4) to see it also after leaving another app with the Back button. Handy for a launcher or a Home Assistant dashboard. The TV does it by itself; only for YouTube and for apps opened again from the background it needs Home Assistant running. If you have an automation for the same thing, turn it off once this works. The attributes `last_opened` and `last_detail` of the entity say how it went.
+**Open an app when the TV turns on**: pencil icon next to *HA-Brew Messages* → **Open when the TV turns on**, or the entity `select.<tv>_app_opened_at_power_on`. Tick **Return to it when another app closes** (`switch.<tv>_return_to_power_on_app`) to see it also after leaving another app with the Back button. Handy for a launcher or a Home Assistant dashboard. The TV does it by itself; only for YouTube and for apps opened again from the background it needs Home Assistant running. If you have an automation for the same thing, turn it off once this works. The attributes `last_opened` and `last_detail` of the entity say how it went.
 
 ---
 

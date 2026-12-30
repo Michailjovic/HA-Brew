@@ -4,6 +4,29 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.0] - 2026-12-30
+
+The same code as 0.11.0b17, only the measuring address `/debug` of *HA-Brew Messages* is gone. Tried on a Samsung M70 (Tizen 9), an LG G5 and a Marantz CINEMA 60. Details of every step are in the beta versions below.
+
+**After updating from 0.10:** install Nuvio again on every TV where it reports playback (the round arrow next to the app). If you had a beta: update *HA-Brew Messages* on the TV (1.2.7).
+
+### Added
+- **Messages on the TV screen** (Samsung): warnings, tariff changes or reminders from Home Assistant over whatever is on. Needs the app *HA-Brew Messages*, which comes with HA-Brew, and a certificate with the Partner privilege level.
+- **Open an app when the TV turns on, and return to it when another app closes** (Samsung, with HA-Brew Messages), for example a launcher or a Home Assistant dashboard instead of Samsung's home screen.
+- **A media player for every TV**: what Nuvio or Stremio plays, with a wide picture, position and length. In Nuvio also pause, play and going to another time from Home Assistant.
+- **Nuvio on LG** reports playback like on Samsung.
+- **Stremio** on both TVs: what plays, taken from your Stremio account (*Connect Stremio* in the panel).
+- **A wide picture for a projector or another player** that announces only a tall poster.
+- **AV receiver Denon or Marantz**: which sound really arrives, how many speakers play, and choosing the sound mode, with explanations in the panel and as a dashboard card.
+
+### Fixed
+- Samsung: opening an app that was already running in the background showed an error, although it opened.
+- `sensor.<tv>_active_app` showed *Other app* instead of *Off* on newer TVs in standby.
+- The dashboard card *HA-Brew: TV apps* without a chosen TV listed an AV receiver and a projector as TVs without apps.
+- A rejected signature: the message now also mentions a certificate created only recently.
+
+Not tried yet: Stremio with one account on two TVs at the same time.
+
 ## [0.11.0b17] - 2026-12-30
 
 Samsung: after updating HA-Brew, update the app *HA-Brew Messages* on the TV as well (1.2.6).

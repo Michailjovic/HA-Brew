@@ -1,3 +1,7 @@
+## 1.2.7
+
+- Removed the address `/debug` that the beta versions had for measuring. Nothing else changed.
+
 ## 1.2.6
 
 - Returns to the chosen app also after an app that was open only for a few seconds right after the TV was turned on. This works for apps that report playback (Nuvio).

@@ -9,7 +9,6 @@
  *   POST /config  {power_on_app, other_apps, return_to_app}  needs the header X-HA-Brew-Token
  *   POST /youtube {open}                                   needs the header X-HA-Brew-Token
  *   POST /front   {app, closed}                            needs the header X-HA-Brew-Token
- *   GET  /debug                                            beta only: running apps, activity of the video decoder
  *
  * ES5, no dependencies. The token is written into the package when HA-Brew installs it.
  */
@@ -615,28 +614,8 @@ function health() {
   };
 }
 
-function debug(done) {
-  var before = interruptRows();
-  var started = look().mono;
-  runningApps(function (ids) {
-    setTimeout(function () {
-      var after = interruptRows();
-      var cores = countCores(after);
-      var old = {};
-      before.forEach(function (row) { old[row.trim().split(/\s+/)[0]] = countRow(row, cores); });
-      var seconds = look().mono - started;
-      var active = after.slice(1).map(function (row) {
-        var id = row.trim().split(/\s+/)[0];
-        return { row: row.trim(), rate: Math.round((countRow(row, cores) - (old[id] || 0)) / seconds) };
-      }).filter(function (item) { return item.rate > 0 || /sdp|mfc|dec|vid/i.test(item.row); });
-      done({ apps: ids, counted: ids && ids.filter(isApp), order: order, playback: playback, header: after[0], interrupts: active });
-    }, 2000);
-  });
-}
-
 function handle(req, res) {
   if (req.method === "GET" && req.url === "/health") return reply(res, 200, health());
-  if (req.method === "GET" && req.url === "/debug") return debug(function (data) { reply(res, 200, data); });
   if (req.method !== "POST" || ["/notify", "/config", "/youtube", "/front"].indexOf(req.url) < 0) return reply(res, 404, { error: "not found" });
   if (req.headers["x-ha-brew-token"] !== TOKEN) return reply(res, 403, { error: "wrong token" });
   var body = "";
