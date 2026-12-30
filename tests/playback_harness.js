@@ -19,8 +19,9 @@ let aborted = 0;
 class XHR {
   open(method, url, wait) { this.async = wait; }
   setRequestHeader() {}
-  abort() { aborted++; this.onabort(); }
+  abort() { if (!this.waits) aborted++; this.onabort(); }
   send(body) {
+    if ((this.waits = JSON.parse(body).wait === true)) return; // Home Assistant has no command (controls_harness.js)
     if (!this.async) {
       if (unloading || !status) throw new Error("NetworkError");
       this.status = status;

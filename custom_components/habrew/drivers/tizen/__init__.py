@@ -22,6 +22,7 @@ from .signing import (
 )
 from .user_settings import UserSettingsError, apply_settings, missing_settings, validate_settings
 from .wgt import WgtMetadata, read_wgt_metadata
+from .youtube import inject_search
 
 __all__ = [
     "CertificateError",
@@ -39,6 +40,7 @@ __all__ = [
     "apply_settings",
     "build_messages_app",
     "inject_playback",
+    "inject_search",
     "load_p12_pair",
     "load_profile_dir",
     "load_tizenbrew_config",

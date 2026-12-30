@@ -33,6 +33,8 @@ const STRINGS = {
     repo: "Repository (owner/name)",
     pattern: "Release file (regex)",
     prereleases: "Pre-releases",
+    search: "Search from Home Assistant",
+    search_hint: "Adds a few lines to the app, so that Home Assistant can open its search with a text. Needs local control of the TV. Install the app again after changing this.",
     playback: "Report playback to Home Assistant",
     playback_hint: "Adds sensors for playing/paused, the title and the last use of the remote, and a picture of the film. Install the app again after changing this.",
     certificate: "Certificate",
@@ -212,6 +214,8 @@ const STRINGS = {
     repo: "Repozitář (vlastník/název)",
     pattern: "Soubor z release (regex)",
     prereleases: "Předběžné verze",
+    search: "Hledat z Home Assistantu",
+    search_hint: "Přidá do aplikace pár řádků, aby Home Assistant mohl otevřít její vyhledávání s napsaným textem. Potřebuje místní ovládání televize. Po změně aplikaci znovu nainstaluj.",
     playback: "Hlásit přehrávání do Home Assistantu",
     playback_hint: "Přidá senzory přehrávání, názvu a posledního použití ovladače a obrázek filmu. Po změně aplikaci znovu nainstaluj.",
     certificate: "Certifikát",
@@ -811,13 +815,14 @@ class HaBrewPanel extends HTMLElement {
       if (typed) payload.settings = settings;
       const playback = fd.playback === "on";
       if (app.playback_supported && playback !== app.playback) payload.playback = playback;
+      if (app.search_supported && (fd.search === "on") !== app.search) payload.search = fd.search === "on";
       if ("power_on_app" in fd && (fd.power_on_app || null) !== (app.power_on_app || null)) payload.power_on_app = fd.power_on_app || null;
       if ("power_on_app" in fd && (fd.return_to_app === "on") !== !!app.return_to_app) payload.return_to_app = fd.return_to_app === "on";
       if ("pin" in fd && fd.pin !== "keep" && (fd.pin || null) !== (app.pin || null)) payload.pin = fd.pin || null;
       const result = await this._run("form", () => this._ws("app/update", payload), null, onError);
       if (!result) return;
       this._form = null;
-      this._toast(this.t(app.installed_version && (typed || payload.certificate || "playback" in payload) ? "saved_reinstall" : "saved"));
+      this._toast(this.t(app.installed_version && (typed || payload.certificate || "playback" in payload || "search" in payload) ? "saved_reinstall" : "saved"));
       this._render();
       return;
     }
@@ -1262,6 +1267,7 @@ class HaBrewPanel extends HTMLElement {
       ${this._certSelect(tv, a.certificate_id) || ""}
       ${a.source === "github" ? `<label class="check"><input type="checkbox" name="include_prereleases" ${a.prereleases ? "checked" : ""}> ${this.t("prereleases")}</label>` : ""}
       ${tv.certificates.length > 1 ? `<div class="hint form-hint">${this.t("cert_change_hint")}</div>` : ""}
+      ${a.search_supported ? `<label class="check"><input type="checkbox" name="search" ${a.search ? "checked" : ""}> ${this.t("search")}</label><div class="hint form-hint">${this.t("search_hint")}</div>` : ""}
       ${a.playback_supported ? `<label class="check"><input type="checkbox" name="playback" ${a.playback ? "checked" : ""}> ${this.t("playback")}</label><div class="hint form-hint">${this.t("playback_hint")}</div>` : ""}
       ${a.source === "messages" ? this._powerOnField(tv, a) : ""}
       ${this._settingsFields(a.settings_spec, a.settings_set)}

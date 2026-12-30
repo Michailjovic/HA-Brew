@@ -26,6 +26,7 @@ from .local_control import KEY_RX
 from .messages import messages_subentry
 from .platforms import tv_device_info
 from .playback import Playback
+from .search import TvSearch
 from .stremio import SAMSUNG_APP, webos_entity
 
 if TYPE_CHECKING:
@@ -205,6 +206,22 @@ class TvPlayer(MediaPlayerEntity):
 class LocalTvPlayer(TvPlayer):
     """With local control (Samsung) the TV itself is controlled as well."""
 
+    _unrecorded_attributes = frozenset({"search_sources"})
+
+    def __init__(self, coordinator: HabrewCoordinator) -> None:
+        super().__init__(coordinator)
+        self._search = TvSearch(coordinator, self._async_open)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """``search_sources``: where ``play_media`` with the type ``search`` can search, for the search card."""
+        return {
+            **(super().extra_state_attributes or {}),
+            "search_sources": [
+                {"name": target.name, "kind": target.kind, "picture": target.picture} for target in self._search.targets
+            ],
+        }
+
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         self.async_on_remove(self._local.async_add_listener(self.async_write_ha_state))
@@ -311,7 +328,8 @@ class LocalTvPlayer(TvPlayer):
 
     async def async_play_media(self, media_type: MediaType | str, media_id: str, **kwargs: Any) -> None:
         """``send_key``: keys of the remote, e.g. KEY_HOME or KEY_DOWN+KEY_ENTER; ``app``: an application id;
-        ``send_text``: the text for the field whose keyboard is open on the TV.
+        ``send_text``: the text for the field whose keyboard is open on the TV, on YouTube a search;
+        ``search``: opens the app of ``extra: {source: Nuvio}`` (without it the one on screen) with the results.
 
         ``extra: {hold: 1}`` holds the keys for a second.
         """
@@ -319,11 +337,19 @@ class LocalTvPlayer(TvPlayer):
             keys = [key.strip().upper() for key in re.split(r"[+,]", media_id)]
             hold = (kwargs.get(ATTR_MEDIA_EXTRA) or {}).get("hold", 0)
             if all(KEY_RX.fullmatch(key) for key in keys) and isinstance(hold, int | float) and hold >= 0:
+                if keys == ["KEY_ENTER"] and self._search.entered():
+                    return
                 await self._local.async_send_keys(keys, hold)
                 return
         elif media_type == "send_text":
-            await self._local.async_send_text(media_id)
+            if not await self._search.async_typed(media_id):
+                await self._local.async_send_text(media_id)
             return
+        elif media_type == "search":
+            source = (kwargs.get(ATTR_MEDIA_EXTRA) or {}).get("source")
+            if source is None or isinstance(source, str):
+                await self._search.async_search(media_id, source)
+                return
         elif media_type == MediaType.APP:
             await self._async_open(media_id)
             return

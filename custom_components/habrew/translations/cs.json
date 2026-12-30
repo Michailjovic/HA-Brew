@@ -314,7 +314,7 @@
       "message": "Televize příkaz nepřijala: {error}"
     },
     "local_control_keyboard": {
-      "message": "Klávesnice televize není otevřená. Nejdřív na televizi vyber textové pole. Aplikace s vlastní klávesnicí (YouTube) text nepřijmou."
+      "message": "Klávesnice televize není otevřená. Nejdřív na televizi vyber textové pole. YouTube ho nemá, text přijme jen nainstalovaný s hledáním."
     },
     "local_control_wake": {
       "message": "Televize se nezapnula, ani místním ovládáním, ani přes Wake-on-LAN. Zkontroluj v televizi nastavení, které ji dovolí zapnout po síti."
@@ -323,7 +323,16 @@
       "message": "Televize nemá zdroj {source}."
     },
     "unsupported_media": {
-      "message": "Poslat jde jen klávesy (typ send_key, třeba KEY_HOME nebo KEY_DOWN+KEY_ENTER), text (typ send_text) a aplikace (typ app, ID aplikace)."
+      "message": "Poslat jde jen klávesy (typ send_key, třeba KEY_HOME nebo KEY_DOWN+KEY_ENTER), text (typ send_text), hledání (typ search) a aplikace (typ app, ID aplikace)."
+    },
+    "search_where": {
+      "message": "Napiš, kde se má hledat: extra.source, na výběr je {sources}. Bez toho se hledá v aplikaci na obrazovce."
+    },
+    "search_empty": {
+      "message": "Není co hledat."
+    },
+    "search_not_taken": {
+      "message": "{app} text nepřevzala. Nainstaluj aplikaci v HA-Brew ještě jednou, aby hledání dostala (u YouTube předtím v nastavení aplikace zapni hledání)."
     }
   },
   "options": {

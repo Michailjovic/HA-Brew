@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.12.0b10] - 2026-12-30
+
+### Added
+- **Searching on a Samsung TV with local control:** type a text in Home Assistant, choose an app, and it opens with the results, from whatever is on the screen. New dashboard card **HA-Brew: search on the TV** (`custom:ha-brew-search-card`), and for automations `media_player.play_media` with the type `search` and `extra: {source: Nuvio TV}`.
+  - *YouTube for Tizen*: turn on **Search from Home Assistant** in the settings of the app (new, off by default) and install it again. Text typed with `send_text` while YouTube is on the screen is then searched as well.
+  - *Nuvio* with playback reporting: install it again.
+  - The browser of the TV. **Not tried on a real TV yet.**
+  - *Stremio* comes from the TV's store and cannot be told what to search: it opens, and the text is typed as soon as its search field is opened with the remote.
+- Tried with the real packages of YouTube and Nuvio in a browser on a computer, not on a TV yet.
+
+### Changed
+- Nuvio with playback reporting keeps a request to Home Assistant open the whole time it is on the screen, not only while a film plays.
+
 ## [0.12.0b9] - 2026-12-30
 
 ### Fixed

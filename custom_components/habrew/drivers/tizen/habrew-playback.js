@@ -3,9 +3,9 @@
  *
  * Reads what the app announces through navigator.mediaSession (playing / paused / title / poster / position) and
  * notices remote control keys, and sends both to Home Assistant. Only the time of a key press is sent, never
- * which key it was. While something plays it also waits for play, pause and "go to this time" from Home
- * Assistant and hands them to the app the way media keys do. ES5, no dependencies; every error is swallowed so
- * it can never break the app.
+ * which key it was. While the app is on screen it also waits for Home Assistant: play, pause and "go to this
+ * time" are handed to the app the way media keys do it, a search is opened in the app's own search screen. ES5, no
+ * dependencies; every error is swallowed so it can never break the app.
  */
 (function (window, document) {
   "use strict";
@@ -18,7 +18,12 @@
   var TIMEOUT = 8000;
   var WAIT_TIMEOUT = 40000; // Home Assistant answers after 25 s at the latest
   var WAIT_EVERY = 1000;
+  var NOBODY = 3000; // answered "nothing" sooner than this: nobody listens there now, ask less often
   var DRIFT = 3; // seconds the position may be off before it is reported at once
+  var SEARCH_EVERY = 700; // between the steps to the search screen
+  var SEARCH_FOR = 60000; // how long the app may take to start, choosing a profile included
+  // screens before the app is ready for a search
+  var NOT_READY = /^(auth|serverConnection|syncCode|profileSelection|experienceModeSelection|essentialAddonSetup)/;
   var HOLD = 10000; // after a jump the player still says the old position for a while
 
   var nav = window.navigator;
@@ -32,8 +37,10 @@
   var place = null; // {position, duration, at}: where the film is, in seconds
   var jump = null; // {position, until}: Home Assistant sent it there
   var waiting = null; // request that waits for a command
+  var waitingControls = false; // it told Home Assistant that the app takes play, pause and seek
   var waitedAt = 0;
   var waitFailedAt = 0;
+  var searchFor = 0; // number of the search under way
 
   function now() {
     return new Date().getTime();
@@ -180,10 +187,17 @@
 
   // Home Assistant answers this request as soon as it has a command, or with nothing after a while.
   function wait() {
-    if (waiting || typeof handlers.seekto !== "function" || !sent || sent.state === "idle") return;
+    if (!sent) return;
+    var controls = typeof handlers.seekto === "function" && sent.state !== "idle";
+    if (waiting) {
+      if (waitingControls || !controls) return;
+      waiting.abort(); // a film has started: say so at once
+      waitedAt = waitFailedAt = 0;
+    }
     if (now() - waitedAt < WAIT_EVERY || (waitFailedAt && now() - waitFailedAt < RETRY)) return;
     var xhr = new window.XMLHttpRequest();
     waiting = xhr;
+    waitingControls = controls;
     waitedAt = now();
     xhr.open("POST", URL, true);
     xhr.timeout = WAIT_TIMEOUT;
@@ -196,17 +210,47 @@
         if (xhr.status === 200 && command && command.command) {
           waitedAt = 0;
           perform(command);
-        }
+        } else if (now() - waitedAt < NOBODY) waitFailedAt = now();
       } catch (error) {}
     };
     xhr.onerror = xhr.ontimeout = xhr.onabort = function () {
       waiting = null;
       waitFailedAt = now();
     };
-    xhr.send(JSON.stringify({ wait: true }));
+    xhr.send(JSON.stringify({ wait: true, controls: controls, search: true }));
+  }
+
+  // The search screen of Nuvio: opened by its menu item, else the way the browser's Back opens a screen.
+  function search(text) {
+    var number = ++searchFor;
+    var until = now() + SEARCH_FOR;
+    var step = function () {
+      if (number !== searchFor || now() > until) return;
+      try {
+        var input = document.querySelector("#searchInput");
+        if (input) {
+          if (input.value === text) return;
+          input.value = text;
+          input.dispatchEvent(new window.Event("input", { bubbles: true }));
+          return;
+        }
+        var route = String((window.history.state && window.history.state.route) || "");
+        var item = document.querySelector('[data-action="gotoSearch"]');
+        if (route && !NOT_READY.test(route)) {
+          if (item) item.click();
+          else window.dispatchEvent(new window.PopStateEvent("popstate", { state: { route: "search", params: { query: text } } }));
+        }
+      } catch (error) {}
+      window.setTimeout(step, SEARCH_EVERY);
+    };
+    step();
   }
 
   function perform(command) {
+    if (command.command === "search") {
+      if (typeof command.text === "string") search(command.text);
+      return;
+    }
     var action = { play: "play", pause: "pause", seek: "seekto" }[command.command];
     var handler = action && handlers[action];
     if (typeof handler !== "function") return;

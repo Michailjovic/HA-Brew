@@ -4,6 +4,7 @@ const vm = require("vm");
 const [script, kind] = [process.argv[2], process.argv[3]]; // kind: html | avplay
 let clock = 1000000;
 const reports = [], told = [], timers = [], listeners = {};
+const asked = [];
 let open = null, waits = 0, answer = "keep"; // keep = Home Assistant has no command yet
 
 class XHR {
@@ -15,7 +16,7 @@ class XHR {
     this.status = 200;
     this.responseText = "{}";
     if (body.wait) {
-      waits++;
+      waits++; asked.push(body.controls);
       if (answer === "keep") { open = this; return; }
       if (answer === "refuse") this.status = 400;
       return this.onload();
@@ -49,12 +50,12 @@ const run = (seconds) => {
 };
 const take = () => reports.splice(0);
 const out = {};
-run(5); out.menu = { reports: take(), waits };
+run(5); out.menu = { reports: take(), waits, asked: asked.splice(0) };
 ["play", "pause", "stop", "seekto"].forEach((name) => session.setActionHandler(name, (details) => told.push({ name, ...details })));
 session.metadata = { title: "Film", artist: "1993" };
 session.playbackState = "playing"; film.playing = true;
-run(1); out.start = take();
-run(50); out.steady = take();
+run(1); out.start = take(); run(2); out.playing = asked.splice(0);
+run(48); out.steady = take();
 film.at += 600; run(3); out.jumped = take(); // with the remote
 film.stalled = true; run(8); film.stalled = false; out.stalled = take();
 run(1); take();
@@ -71,6 +72,6 @@ answer = "refuse"; command({}); waits = 0; run(21); out.refused = waits;
 answer = "keep"; run(12); take(); waits = 0;
 listeners["nuvio:beforeExitApp"](); out.exit = { reports: take(), open: open !== null };
 session.setActionHandler("seekto", null); session.playbackState = "none"; run(5);
-out.after = { reports: take(), waits };
+out.after = { reports: take(), waits, asked: asked.slice(-1) };
 out.native = [...new Set(native)];
 console.log(JSON.stringify(out));

@@ -46,6 +46,7 @@ MAX_LENGTH = 48 * 3600  # seconds, longer films are a mistake
 JITTER = 1.5  # seconds the position may be off without a new state
 COMMAND_WAIT = 25  # seconds a request of the app is kept open
 COMMAND_PATIENCE = 6  # seconds a command waits for the next request of the app
+SEARCH_PATIENCE = 40  # seconds a search waits for an app that has just been started
 
 
 @dataclass
@@ -61,6 +62,7 @@ class Playback:
     duration: float | None = None
     position_at: datetime | None = None
     controls: bool = False  # the app takes commands
+    searches: bool = False  # it can open its search
     last_key: datetime | None = None
     closed_by: str | None = None  # how "off" was found out: CLOSED_BY, "not_running" or "timeout"
     reported_at: float = 0.0  # time.monotonic() of the last report
@@ -119,6 +121,7 @@ class PlaybackReceiver:
         self._finder = ArtworkFinder(hass)
         self._waiting: dict[str, asyncio.Future[dict[str, Any]]] = {}  # open request of the app
         self._commands: dict[str, tuple[float, dict[str, Any]]] = {}  # sent before the app asked
+        self._searches: dict[str, tuple[str, asyncio.Event]] = {}  # text for an app, and that it took it
 
     @callback
     def async_start(self) -> None:
@@ -169,7 +172,8 @@ class PlaybackReceiver:
             except ValueError:
                 report = None
             if isinstance(report, dict) and report.get("wait") is True:
-                return web.json_response(await self._async_next_command(sid))
+                controls, search = report.get("controls") is not False, report.get("search") is True
+                return web.json_response(await self._async_next_command(sid, controls, search))
             if not isinstance(report, dict) or report.get("state") not in PLAYBACK_STATES:
                 return web.Response(status=HTTPStatus.BAD_REQUEST)
             self.async_report(sid, report)
@@ -210,15 +214,18 @@ class PlaybackReceiver:
 
     # ------------------------------------------------------------------ commands
 
-    async def _async_next_command(self, sid: str) -> dict[str, Any]:
+    async def _async_next_command(self, sid: str, controls: bool = True, search: bool = False) -> dict[str, Any]:
         """Answer to an app that asks for a command; {} = none for now, ask again."""
         app = self.apps[sid]
         if app.state in (None, STATE_OFF):
             return {}
         self._answer(sid, {})  # a forgotten request of the same app
-        if not app.controls:
-            app.controls = True
+        if (controls and not app.controls) or search != app.searches:
+            app.controls, app.searches = app.controls or controls, search
             self._notify()
+        if search and (wanted := self._searches.pop(sid, None)) is not None:
+            wanted[1].set()
+            return {"command": "search", "text": wanted[0]}
         sent_at, command = self._commands.pop(sid, (0.0, {}))
         if command and time.monotonic() - sent_at < COMMAND_PATIENCE:
             return command
@@ -241,7 +248,7 @@ class PlaybackReceiver:
 
     @callback
     def _no_commands(self, sid: str) -> None:
-        self.apps[sid].controls = False
+        self.apps[sid].controls = self.apps[sid].searches = False
         self._commands.pop(sid, None)
         self._answer(sid, {})
 
@@ -264,6 +271,24 @@ class PlaybackReceiver:
             self._notify()
         if not self._answer(sid, data):
             self._commands[sid] = (time.monotonic(), data)  # it asks again within a second
+
+    async def async_search(self, sid: str, text: str, seconds: float = SEARCH_PATIENCE) -> bool:
+        """Open the search of the app with this text; False = it did not take it in time (not installed with it)."""
+        if self.apps[sid].searches and self._answer(sid, {"command": "search", "text": text}):
+            return True
+        if (older := self._searches.get(sid)) is not None:
+            older[1].set()  # nobody waits for that one any more
+        taken = asyncio.Event()
+        self._searches[sid] = (text, taken)
+        try:
+            async with asyncio.timeout(seconds):
+                await taken.wait()
+        except TimeoutError:
+            return False
+        finally:
+            if self._searches.get(sid) == (text, taken):
+                del self._searches[sid]
+        return True
 
     async def _async_find_artwork(self, app: Playback) -> None:
         asked = (app.title, app.detail, app.poster)

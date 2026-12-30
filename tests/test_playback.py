@@ -388,7 +388,8 @@ def test_script_controls(kind: str) -> None:
     def places(name: str) -> list[tuple[str, float]]:
         return [(r["state"], r["position"]) for r in out[name]]
 
-    assert out["menu"]["waits"] == 0 and all("position" not in r for r in out["menu"]["reports"])
+    assert out["menu"]["asked"] == [False] and all("position" not in r for r in out["menu"]["reports"])
+    assert out["playing"] == [True]  # the request from the menu is replaced as soon as a film plays
     assert out["start"][0]["duration"] == 7323 and 100 <= out["start"][0]["position"] <= 102
     assert len(out["steady"]) == 2  # only the heartbeat
     assert len(places("jumped")) == 1 and places("jumped")[0][1] > 700
@@ -398,7 +399,7 @@ def test_script_controls(kind: str) -> None:
     assert [(t["name"], t.get("seekTime")) for t in out["told"]] == [("seekto", 3000), ("pause", None), ("play", None)]
     assert 2 <= out["refused"] <= 3  # an older Home Assistant is not asked all the time
     assert out["exit"]["reports"][-1]["state"] == "off" and not out["exit"]["open"]
-    assert out["after"]["waits"] == 0
+    assert out["after"]["waits"] >= 1 and out["after"]["asked"] == [False]
     assert "seekto" in out["native"] and ("position" in out["native"]) == (kind == "html")
 
 

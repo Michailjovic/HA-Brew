@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Final
 
 DOMAIN: Final = "habrew"
-VERSION: Final = "0.12.0b9"
+VERSION: Final = "0.12.0b10"
 USER_AGENT: Final = f"HA-Brew/{VERSION}"
 
 PLATFORM_TIZEN: Final = "tizen"
@@ -66,6 +66,8 @@ PLAYBACK_PACKAGES: Final = (
     "NuvioTV001",
     "space.nuvio.webos",
 )  # apps known to announce playback through navigator.mediaSession
+CONF_SEARCH: Final = "search"  # add searching from Home Assistant to the package
+SEARCH_PACKAGES: Final = ("tUb3Xq7Lm9", "tUb3Xq7L50")  # YouTube for Tizen (5.5 and newer, 5.0)
 PLAYBACK_TIMEOUT: Final = 75  # seconds without a report before the app counts as closed (it reports every 25 s)
 
 # LG options
@@ -103,6 +105,6 @@ STORAGE_VERSION: Final = 1
 
 PANEL_URL: Final = "ha-brew"
 PANEL_COMPONENT: Final = "ha-brew-panel"
-CARD_FILES: Final = ("ha-brew-card.js", "ha-brew-sound-card.js")
+CARD_FILES: Final = ("ha-brew-card.js", "ha-brew-sound-card.js", "ha-brew-search-card.js")
 STATIC_URL: Final = "/habrew_static"
 MESSAGES_ICON_URL: Final = "/habrew_static_messages.png"

@@ -48,6 +48,7 @@ from .const import (
     CONF_PRERELEASES,
     CONF_READY_ENTITY,
     CONF_REPO,
+    CONF_SEARCH,
     CONF_SETTINGS,
     CONF_SOURCE,
     CONF_SSH_KEY,
@@ -98,6 +99,7 @@ from .drivers.tizen import (
     UserSettingsError,
     apply_settings,
     build_messages_app,
+    inject_search,
     messages_changelog,
     missing_settings,
     resign_wgt,
@@ -109,6 +111,7 @@ from .local_control import LocalControl
 from .messages import TvMessages
 from .platforms import PlatformSpec, spec_for, tv_entries
 from .playback import PlaybackReceiver, playback_supported, playback_url
+from .search import search_supported
 from .stremio import StremioWatch
 
 _LOGGER = logging.getLogger(__name__)
@@ -1239,6 +1242,10 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
             ):
                 url = playback_url(self.hass, self.playback_webhook(subentry_id))
                 package = await self.hass.async_add_executor_job(self.spec.inject_playback, package, url)
+            if self.config_entry.subentries[subentry_id].data.get(CONF_SEARCH) and search_supported(self, subentry_id):
+                package = await self.hass.async_add_executor_job(
+                    inject_search, package, self.playback_webhook(subentry_id)
+                )
         except UserSettingsError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,

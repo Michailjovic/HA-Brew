@@ -79,6 +79,8 @@ KEY_NAMES = {"KEY_ENTER": "KEY_OK"}  # TVs of 2021 and 2022 do nothing with KEY_
 LAUNCH = "/sec/tv/launchapp"
 # The TV's own keyboard: it says whether it is open and what the field holds. Found out on a Samsung M70 (Tizen 9).
 KEYBOARD = "/sec/tv/ime"
+SEARCH = "/sec/tv/searchonweb"
+SEARCH_ENGINE = "https://www.google.com/search?q="
 STILL_OPEN = 5  # seconds after our text in which the keyboard is not asked for again: that takes as long as a text
 SAID_CLOSED = 3  # seconds in which a closed keyboard is an error only once: cards send every letter
 TYPING = 60  # seconds after our text in which KEY_ENTER means *done*, not the letter under the cursor
@@ -767,7 +769,7 @@ class LocalControl:
             if key == "KEY_ENTER" and (self._text_lock.locked() or time.monotonic() - self._text_at < TYPING):
                 async with self._text_lock:  # after the text that is still on its way
                     self._text_at = float("-inf")
-                    if await self._async_keyboard_open():
+                    if await self.async_keyboard_open():
                         await self._async_key("KEY_RETURN", "pressAndRelease")  # closes it, the text stays
                         continue
             if not hold:
@@ -788,7 +790,7 @@ class LocalControl:
                 translation_placeholders={"error": refused},
             )
 
-    async def _async_keyboard_open(self) -> bool:
+    async def async_keyboard_open(self) -> bool:
         body = await self.async_command("get", KEYBOARD)
         return isinstance(body, dict) and body.get(f"{_TV}keyboardEventType") == "showKeyboard"
 
@@ -801,7 +803,7 @@ class LocalControl:
         async with self._text_lock:
             if self._text is None:  # somebody before us took it
                 return
-            is_open = time.monotonic() - self._text_at < STILL_OPEN or await self._async_keyboard_open()
+            is_open = time.monotonic() - self._text_at < STILL_OPEN or await self.async_keyboard_open()
             text, self._text = self._text, None
             if not is_open:
                 said, self._closed_at = time.monotonic() - self._closed_at < SAID_CLOSED, time.monotonic()
@@ -811,11 +813,25 @@ class LocalControl:
             await self._async_post(KEYBOARD, {f"{_TV}text": text})
             self._text_at = time.monotonic()
 
-    async def async_open(self, app_id: str) -> bool:
-        """Open an app; False = the TV did not show it."""
+    async def _async_wake(self) -> None:
         if self.power is False:
             await self.async_turn_on()
             await self._async_until(lambda: self.connected, REACTION)
+
+    async def async_search_web(self, text: str) -> None:
+        """Open the browser of the TV with the results. The TV wants a site it knows, but takes the address as well."""
+        await self._async_wake()
+        body = {f"{_TV}searchSite": "bing", f"{_TV}searchQuery": text, f"{_TV}searchUrl": SEARCH_ENGINE}
+        if refused := await self._async_post(SEARCH, body):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="local_control_command",
+                translation_placeholders={"error": refused},
+            )
+
+    async def async_open(self, app_id: str) -> bool:
+        """Open an app; False = the TV did not show it."""
+        await self._async_wake()
         if (refused := await self._async_post(LAUNCH, {f"{_TV}targetAppId": app_id})) is not None:
             _LOGGER.debug("The TV did not open %s: %s", app_id, refused)
             return False

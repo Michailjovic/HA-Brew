@@ -240,6 +240,39 @@ show_updates: true
 
 To show only one TV, choose it in the card's visual editor. The card also works for users who are not administrators.
 
+### Searching on the TV
+
+Type what you want to watch in Home Assistant, tap an app, and the TV opens it with the results, whatever is on its screen. It needs a Samsung TV with [local control](#local-control-of-a-samsung-tv-experimental).
+
+```yaml
+type: custom:ha-brew-search-card
+title: What to watch      # optional
+entity: media_player.tv   # optional
+focus: true               # optional: opens the keyboard with the card, for pop-ups
+icons:                    # optional
+  Nuvio TV: mdi:filmstrip
+```
+
+| App | What it needs |
+|---|---|
+| YouTube for Tizen | **Edit** (pencil) → **Search from Home Assistant**, then install it again |
+| Nuvio | **Report playback to Home Assistant** turned on and installed by HA-Brew 0.12.0b10 or newer |
+| Internet (the browser of the TV) | nothing |
+| Stremio | it only opens; go to its search field with the remote and the text types itself |
+
+In automations:
+
+```yaml
+action: media_player.play_media
+target:
+  entity_id: media_player.tv
+data:
+  media_content_type: search
+  media_content_id: Kolja
+  extra:
+    source: YouTube       # without it the app on the screen is searched
+```
+
 ### A wide picture for a projector or another player
 
 Some apps, for example Nuvio on a projector with Android TV, announce only a tall poster of the film. HA-Brew can find a wide one (16:9) for your dashboard; it does not manage apps on such a device.
@@ -281,7 +314,7 @@ A Samsung TV tells what is on its screen, which input it shows and how picture a
 2. If the TV has an owner, remove it in the SmartThings app, or choose **Take the TV over** and confirm with **OK** on the remote.
 3. **Pair the TV** → **Submit** → enter the PIN from the TV's screen. It connects within two minutes.
 
-The media player of the TV then also turns the TV on and off, sets the volume and opens apps; keys of the remote go through `media_player.play_media` with the type `send_key` (for example `KEY_HOME`; `extra: {hold: 1}` holds it for a second) and text for the open keyboard with the type `send_text`. You also get *On screen*, *Power*, *Local control* (the connection) and lists for *Input*, *Picture mode*, *Sound mode* and *Sound output*. The TV must reach port 5684 (TCP) of Home Assistant; with Docker use host networking. If the IP address of Home Assistant changes, choose **Connect the TV again** in the same place.
+The media player of the TV then also turns the TV on and off, sets the volume and opens apps; keys of the remote go through `media_player.play_media` with the type `send_key` (for example `KEY_HOME`; `extra: {hold: 1}` holds it for a second) and text for the open keyboard with the type `send_text`. [Searching](#searching-on-the-tv) opens an app with the results. You also get *On screen*, *Power*, *Local control* (the connection) and lists for *Input*, *Picture mode*, *Sound mode* and *Sound output*. The TV must reach port 5684 (TCP) of Home Assistant; with Docker use host networking. If the IP address of Home Assistant changes, choose **Connect the TV again** in the same place.
 
 **The TV is on, but *Local control* shows *Disconnected*:** the same place → **Connect the TV again**. No PIN is needed. The attribute `journal` of *Local control* then says what the TV knows about its cloud and how the connection ended.
 
