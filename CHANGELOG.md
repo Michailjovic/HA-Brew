@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.12.0b9] - 2026-12-30
+
+### Fixed
+- Local control: **typing on a card was very slow.** The card sends the whole text after every letter and a Samsung M70 needs over a second for each, so they queued up. Of the texts that come while the TV is busy only the newest is sent now, and the TV is not asked before each of them whether its keyboard is open, which took half of that time.
+- `KEY_ENTER` right after the text could overtake it.
+- Typing while the keyboard of the TV is closed gives one error, not one for each letter.
+
 ## [0.12.0b8] - 2026-12-30
 
 ### Added

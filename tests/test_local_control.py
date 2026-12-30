@@ -395,9 +395,28 @@ async def test_media_player_controls_the_tv(hass: HomeAssistant, setup, fake) ->
     enter = {"media_content_type": "send_key", "media_content_id": "KEY_ENTER"}
     assert await call("play_media", **enter) == [tap("KEY_RETURN")]
     assert await call("play_media", **enter) == [tap("KEY_OK")]
+    # letter by letter: what comes while the TV is busy is sent at once, before the Enter
+    fake.commands.clear()
+    letters = [{**text, "media_content_id": "Pelíšky"[:count]} for count in range(1, 8)]
+    async with asyncio.TaskGroup() as group:
+        for data in (*letters, enter):
+            group.create_task(
+                hass.services.async_call("media_player", "play_media", {"entity_id": player, **data}, blocking=True)
+            )
+            await asyncio.sleep(0)
+    typed = [body[f"{TV}text"] for path, body in fake.commands if path == ime]
+    assert typed[-1] == "Pelíšky" and len(typed) <= 2 and fake.commands[-1] == tap("KEY_RETURN")
+
     await call("play_media", **text)
+    asked = fake.asked.count(ime)
+    await call("play_media", **text)
+    assert fake.asked.count(ime) == asked  # it was open a moment ago
     fake.bodies[ime] = {event: "hideKeyboard"}
     assert await call("play_media", **enter) == [tap("KEY_OK")]
+    local._closed_at = local._text_at = float("-inf")
+    with pytest.raises(HomeAssistantError, match="not open"):
+        await call("play_media", **text)
+    assert await call("play_media", **text) == []  # said a moment ago
 
     # an app: over local control, else over Developer Mode
     def show(body: dict) -> None:

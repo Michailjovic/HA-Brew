@@ -79,6 +79,8 @@ KEY_NAMES = {"KEY_ENTER": "KEY_OK"}  # TVs of 2021 and 2022 do nothing with KEY_
 LAUNCH = "/sec/tv/launchapp"
 # The TV's own keyboard: it says whether it is open and what the field holds. Found out on a Samsung M70 (Tizen 9).
 KEYBOARD = "/sec/tv/ime"
+STILL_OPEN = 5  # seconds after our text in which the keyboard is not asked for again: that takes as long as a text
+SAID_CLOSED = 3  # seconds in which a closed keyboard is an error only once: cards send every letter
 TYPING = 60  # seconds after our text in which KEY_ENTER means *done*, not the letter under the cursor
 
 # the TV's own SmartThings service and the last thing it logged
@@ -549,7 +551,9 @@ class LocalControl:
         self._volume_lock = asyncio.Lock()
         self._volume_at = float("-inf")  # time.monotonic() when we set the volume
         self._text_lock = asyncio.Lock()
+        self._text: str | None = None  # the newest one that waits for the TV
         self._text_at = float("-inf")  # time.monotonic() when we typed
+        self._closed_at = float("-inf")  # time.monotonic() when the keyboard was closed
 
     async def async_start(self) -> None:
         entry = self.coordinator.config_entry
@@ -760,7 +764,7 @@ class LocalControl:
         for number, key in enumerate(keys):
             if number:
                 await asyncio.sleep(KEY_GAP)
-            if key == "KEY_ENTER" and time.monotonic() - self._text_at < TYPING:
+            if key == "KEY_ENTER" and (self._text_lock.locked() or time.monotonic() - self._text_at < TYPING):
                 async with self._text_lock:  # after the text that is still on its way
                     self._text_at = float("-inf")
                     if await self._async_keyboard_open():
@@ -789,9 +793,20 @@ class LocalControl:
         return isinstance(body, dict) and body.get(f"{_TV}keyboardEventType") == "showKeyboard"
 
     async def async_send_text(self, text: str) -> None:
-        """Replace what is in the text field; the TV's own keyboard has to be open."""
+        """Replace what is in the text field; the TV's own keyboard has to be open.
+
+        The TV takes over half a second to answer each text, so of those that came meanwhile only the newest is sent.
+        """
+        self._text = text
         async with self._text_lock:
-            if not await self._async_keyboard_open():
+            if self._text is None:  # somebody before us took it
+                return
+            is_open = time.monotonic() - self._text_at < STILL_OPEN or await self._async_keyboard_open()
+            text, self._text = self._text, None
+            if not is_open:
+                said, self._closed_at = time.monotonic() - self._closed_at < SAID_CLOSED, time.monotonic()
+                if said:
+                    return
                 raise HomeAssistantError(translation_domain=DOMAIN, translation_key="local_control_keyboard")
             await self._async_post(KEYBOARD, {f"{_TV}text": text})
             self._text_at = time.monotonic()
