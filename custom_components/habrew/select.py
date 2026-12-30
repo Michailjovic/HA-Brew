@@ -20,12 +20,12 @@ from .receiver import Receiver, receiver_device_info
 
 PARALLEL_UPDATES = 1
 OPTION_NONE = "none"
-# local control: key, field of the state, field with the choices (id, name), command, icon
+# local control: key, field of the state, field with the choices (id, name), command, what to read after it, icon
 LOCAL_SELECTS = (
-    ("input", "input_source", "input_sources", "select_input", "mdi:video-input-hdmi"),
-    ("picture_mode", "picture_mode", "picture_modes", "set_picture_mode", "mdi:palette"),
-    ("sound_mode", "sound_mode", "sound_modes", "set_sound_mode", "mdi:equalizer"),
-    ("sound_output", "sound_output", "sound_outputs", "set_sound_output", "mdi:speaker"),
+    ("input", "input_source", "input_sources", "select_input", None, "mdi:video-input-hdmi"),
+    ("picture_mode", "picture_mode", "picture_modes", "set_picture_mode", "/sec/tv/mode/picture", "mdi:palette"),
+    ("sound_mode", "sound_mode", "sound_modes", "set_sound_mode", "/sec/tv/mode/sound", "mdi:equalizer"),
+    ("sound_output", "sound_output", "sound_outputs", "set_sound_output", "/sec/tv/mediaOutput", "mdi:speaker"),
 )
 
 
@@ -142,10 +142,18 @@ class LocalSelect(LocalEntity, SelectEntity):
     """A setting of the TV with the choices and names the TV reports (local control)."""
 
     def __init__(
-        self, coordinator: HabrewCoordinator, key: str, current: str, choices: str, command: str, icon: str
+        self,
+        coordinator: HabrewCoordinator,
+        key: str,
+        current: str,
+        choices: str,
+        command: str,
+        read: str | None,
+        icon: str,
     ) -> None:
         super().__init__(coordinator, key)
         self._current, self._choices_field, self._command = current, choices, command
+        self._read = read  # None = the library does it
         self._attr_icon = icon
         if key != "input":
             self._attr_entity_category = EntityCategory.CONFIG
@@ -172,4 +180,10 @@ class LocalSelect(LocalEntity, SelectEntity):
         return next((name for name, ident in self._choices.items() if ident == current), None)
 
     async def async_select_option(self, option: str) -> None:
-        await self._local.async_command(self._command, self._choices[option])
+        ident = self._choices[option]
+        if self._read is None:
+            await self._local.async_command(self._command, ident)
+        else:
+            await self._local.async_choose(
+                self._command, self._read, ident, lambda: getattr(self._local.state, self._current, None) == ident
+            )

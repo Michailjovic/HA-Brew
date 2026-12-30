@@ -53,6 +53,7 @@ REQUIREMENT = "aiosamstream==0.6.1"  # pinned: private functions are used as wel
 LIBRARY = "aiosamstream.ocf"
 PORT = 5684  # the TV gets this address when it is paired
 STORAGE_VERSION = 1
+POST = 2  # CoAP
 DATA_CLOUD = "local_cloud"
 DIAL_IN_TIMEOUT = 90  # seconds a paired TV may take to connect
 HOLD_TIME = 25  # seconds a new connection has to last; some TVs hang up soon after pairing and stay away
@@ -65,9 +66,16 @@ RESET_SETTLE = 5  # seconds before a TV without an owner is asked for a PIN
 
 REACTION = 5  # seconds the TV gets to do what it was told, before it is told in another way
 WAKE_TIME = 25  # seconds after Wake-on-LAN
+REDIAL = 75  # seconds turning off waits for a TV that lost its connection (it calls again within a minute)
 VOLUME_FRESH = 3  # seconds our own last volume counts as current (the TV does not report changes at once)
 KEY_GAP = 0.25
 KEY_RX = re.compile(r"KEY_[A-Z0-9_]+")
+READ_BACK = (0.3, 1, 2)  # seconds between the reads after a setting was changed: the TV does not report it
+
+# Not the resources and fields of the library: a Samsung M70 answers those and does nothing. From LocalThings (MIT).
+KEYS = "/sec/tv/remotecontrol"
+KEY_NAMES = {"KEY_ENTER": "KEY_OK"}  # TVs of 2021 and 2022 do nothing with KEY_ENTER
+LAUNCH = "/sec/tv/launchapp"
 
 # the TV's own SmartThings service and the last thing it logged
 TV_LOG = "/devicelog/connectioninfo"
@@ -445,6 +453,7 @@ class LocalCloud:
             raise LocalControlError(reason, err) from err
 
 
+_TV = "x.com.samsung.tv."
 _PROVISIONING = "x.com.samsung.provisioning."
 _TV_LOG_RX = re.compile(r"\b(\d{9,11}) ([A-Z]{2}\d{2}(?:-\d+)?)\b")
 
@@ -619,19 +628,27 @@ class LocalControl:
         current = "dtv" if state.content_input == "dtv" else state.input_source
         return dict(state.input_sources).get(current) or state.content_title or current
 
-    async def async_command(self, command: str, *args: Any, **kwargs: Any) -> None:
+    async def async_command(self, command: str, *args: Any, **kwargs: Any) -> Any:
         """Call a command of the library, e.g. ``select_input``."""
         errors = importlib.import_module("aiosamstream.exceptions")
         try:
             if not self.connected:
                 raise errors.OcfNotConnectedError("the TV is not connected")
-            await getattr(self._device, command)(*args, **kwargs)
+            return await getattr(self._device, command)(*args, **kwargs)
         except errors.SamstreamError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="local_control_command",
                 translation_placeholders={"error": str(err)},
             ) from err
+
+    async def _async_post(self, href: str, body: dict[str, Any]) -> str | None:
+        """Tell the TV something. Returns why it refused; None = it did not."""
+        _, answer = await self.async_command("request", POST, href, body)
+        control = answer.get("controlResponse") if isinstance(answer, dict) else None
+        if not isinstance(control, dict) or control.get("result") is not False:
+            return None
+        return str(control.get("description") or control.get("errorCode") or "refused")
 
     async def _async_until(self, check: Callable[[], bool], seconds: float) -> bool:
         """Wait until the TV reports something."""
@@ -658,13 +675,15 @@ class LocalControl:
             self._device.note(event, detail)
 
     async def async_turn_off(self) -> None:
+        if not await self._async_until(lambda: self.connected or self.power is False, REDIAL):
+            self._note("turned off", "no, the TV is not connected")
         if self.power is False:
             return
         await self.async_command("set_power", on=False)
         if await self._async_until(lambda: self.power is False, REACTION):
             self._note("turned off", "by the switch")
             return
-        await self.async_command("send_key", "KEY_POWER")
+        await self.async_send_keys(["KEY_POWER"])
         done = await self._async_until(lambda: self.power is False, REACTION)
         self._note("turned off", "by the power key" if done else "no, neither by the switch nor by the power key")
 
@@ -721,18 +740,35 @@ class LocalControl:
         await self.async_command("set_mute", muted=muted)
         self._set_audio(muted=muted)
 
+    async def async_choose(self, command: str, href: str, ident: str, chosen: Callable[[], bool]) -> None:
+        """Change a setting and read it back; otherwise the old one would stay shown for up to 20 seconds."""
+        await self.async_command(command, ident)
+        for wait in READ_BACK:
+            await asyncio.sleep(wait)
+            await self.async_command("get", href)
+            if chosen():
+                return
+
     async def async_send_keys(self, keys: list[str]) -> None:
         for number, key in enumerate(keys):
             if number:
                 await asyncio.sleep(KEY_GAP)
-            await self.async_command("send_key", key)
+            name = KEY_NAMES.get(key, key)
+            if refused := await self._async_post(KEYS, {f"{_TV}keyvalue": name, f"{_TV}keystatus": "pressAndRelease"}):
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="local_control_command",
+                    translation_placeholders={"error": refused},
+                )
 
     async def async_open(self, app_id: str) -> bool:
         """Open an app; False = the TV did not show it."""
         if self.power is False:
             await self.async_turn_on()
             await self._async_until(lambda: self.connected, REACTION)
-        await self.async_command("launch_app", app_id)
+        if (refused := await self._async_post(LAUNCH, {f"{_TV}targetAppId": app_id})) is not None:
+            _LOGGER.debug("The TV did not open %s: %s", app_id, refused)
+            return False
         return await self._async_until(lambda: self.app_id == app_id, REACTION)
 
     @property

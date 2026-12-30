@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.12.0b6] - 2026-12-30
+
+### Fixed
+- Local control: **keys and opening apps did nothing on a Samsung M70**, although the TV answered as if they had worked. They now go where and how [LocalThings](https://github.com/mbillow/localthings) sends them. Not tried on a real TV by HA-Brew yet.
+- An app the TV refuses to open is started over Developer Mode at once, not after 5 seconds. A refused key is an error of the action instead of silence.
+- A changed picture mode, sound mode or sound output shows within a second or two. The TV does not report it, so it took up to 20 seconds.
+
+### Changed
+- `KEY_ENTER` is sent as `KEY_OK`, because some TVs ignore the former.
+- Turning off waits up to 75 seconds for a TV that lost its connection, for example right after a restart of Home Assistant.
+- Turning on and off from the media player is confirmed on a Samsung M70 (Tizen 9): both go over local control and take 2 to 3 seconds. Turning on after a whole night is not tried yet.
+
 ## [0.12.0b5] - 2026-12-30
 
 ### Added
