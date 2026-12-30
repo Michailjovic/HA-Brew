@@ -613,6 +613,8 @@ class HabrewOptionsFlow(OptionsFlow):
 
     async def async_step_local_done(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """The TV belongs to Home Assistant: turn the entities on."""
+        if self.config_entry.options.get(CONF_LOCAL_CONTROL):  # paired again: nothing changes, so it would not reload
+            self.hass.config_entries.async_schedule_reload(self.config_entry.entry_id)
         return self.async_create_entry(data={**self.config_entry.options, CONF_LOCAL_CONTROL: True})
 
     async def async_step_local_release(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

@@ -437,7 +437,7 @@
       },
       "local_unstable": {
         "title": "The TV does not stay connected",
-        "description": "**{name}** belongs to this Home Assistant, but is not connected to it now.\n\nLeave it on and choose **Connect the TV again**; no PIN is needed. If it does not help, unplug the TV from the mains for a minute first. What the TV said is in the attribute `journal` of the entity *Local control*.",
+        "description": "**{name}** belongs to this Home Assistant, but is not connected to it now.\n\nLeave it on and choose **Connect the TV again**; no PIN is needed. If it does not help, unplug the TV from the mains for a minute first.\n\n`{error}`",
         "menu_options": {
           "local_connect": "Connect the TV again",
           "local_done": "Leave it on and wait for the TV",

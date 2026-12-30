@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.12.0b3] - 2026-12-30
+
+### Fixed
+- Local control: a Samsung TV whose own SmartThings service is turned off hung up 13 seconds after pairing and then forgot Home Assistant. When the TV reports that state, HA-Brew now turns the service on. The state and the command come from [LocalThings issue 1186](https://github.com/mbillow/localthings/issues/1186). Not tried on a real TV by HA-Brew yet.
+- A TV that dropped its owner is recognised by *Connect the TV again* and can be paired again at once. Before, it had to be given back first.
+- After pairing a TV again, its entities use the new connection.
+
 ## [0.12.0b2] - 2026-12-30
 
 ### Added

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import json
 import logging
 import re
 import secrets
@@ -47,11 +48,17 @@ STORAGE_VERSION = 1
 DATA_CLOUD = "local_cloud"
 DIAL_IN_TIMEOUT = 90  # seconds a paired TV may take to connect
 HOLD_TIME = 25  # seconds a new connection has to last; some TVs hang up soon after pairing and stay away
+COME_BACK = 35  # seconds a TV may take to return when it hung up meanwhile
 CONNECT_ATTEMPTS = 3  # times the TV gets the address again
 CONNECT_WAIT = 10  # seconds after each of them
 PAIR_ATTEMPTS = 2
 RELOAD_GRACE = 30  # seconds the TV stays connected without its config entry (reload)
 RESET_SETTLE = 5  # seconds before a TV without an owner is asked for a PIN
+
+# the TV's own SmartThings service and the last thing it logged
+TV_LOG = "/devicelog/connectioninfo"
+TV_SERVICE = "/calmconnection/command"
+SERVICE_OFF = "DS01"
 
 ISSUE = "local_control"
 PROBLEM_LIBRARY = "library"
@@ -277,6 +284,7 @@ class LocalCloud:
         token = secrets.token_urlsafe(32)
         server = await self._async_serve(address, move=True)
         device = self._allow(server, entry_id, token)
+        service = self.hass.async_create_background_task(self._async_keep_service(device), f"{DOMAIN} TV service")
         try:
             for attempt in range(PAIR_ATTEMPTS):
                 try:
@@ -313,6 +321,7 @@ class LocalCloud:
                 await self.async_release(entry_id, host)
                 raise LocalControlError("not_connected")
         except BaseException:
+            service.cancel()
             if entry_id not in self._listeners:
                 await self._async_forget(entry_id)
             raise
@@ -320,8 +329,33 @@ class LocalCloud:
 
     async def _async_holds(self, device: Any) -> None:
         await asyncio.sleep(HOLD_TIME)
-        if not device.connected:
-            raise LocalControlError("unstable")
+        if not await device.wait_connected(COME_BACK):
+            raise LocalControlError("unstable", device.journal[-1]["detail"] if device.journal else "")
+
+    async def _async_keep_service(self, device: Any) -> None:
+        """Turn on the SmartThings service of the TV when it is off.
+
+        Pairing starts it even then, but only for some ten seconds: the TV hangs up, forgets our address and in the
+        end its owner (Samsung M70). The code and the command were found by a user of LocalThings (issue 1186).
+        """
+        errors = importlib.import_module("aiosamstream.exceptions")
+        onboard = importlib.import_module(f"{LIBRARY}.onboard")
+        if not await device.wait_connected(DIAL_IN_TIMEOUT):
+            return
+        try:
+            _, body = await device.request(onboard.GET, TV_LOG)
+            last = str(json.loads(body["x.com.samsung.devicelog.connectioninfo"])["last_error_code"])
+            if not last.startswith(SERVICE_OFF):
+                device.note("SmartThings service of the TV", f"left as it is ({last})")
+                return
+            _, reply = await device.request(
+                onboard.POST, TV_SERVICE, {"x.com.samsung.calmconnection.command": "enableThing"}
+            )
+            result = reply.get("result") if isinstance(reply, dict) else None
+            device.note("SmartThings service of the TV", f"was off ({last}), turned on: {result or 'no answer'}")
+        except (errors.SamstreamError, KeyError, TypeError, ValueError) as err:
+            device.note("SmartThings service of the TV", f"not known: {type(err).__name__} {err}")
+        self._changed(device)
 
     async def async_connect_again(self, entry_id: str, host: str) -> None:
         """A paired TV that stays away: read what it says about its cloud and give it our address again. No PIN."""
@@ -334,6 +368,7 @@ class LocalCloud:
             tv["address"] = address
             await self._async_save()
         said: list[str] = []
+        service = self.hass.async_create_background_task(self._async_keep_service(device), f"{DOMAIN} TV service")
         try:
             await self._async_run(
                 "unstable",
@@ -347,6 +382,12 @@ class LocalCloud:
                     said,
                 ),
             )
+        except LocalControlError:
+            service.cancel()
+            if not said and not await self.async_check(host):  # it refused our key: it has no owner any more
+                await self.async_remove(entry_id)
+                raise LocalControlError("free") from None
+            raise
         finally:
             for line in said:
                 device.note("the TV says", line)

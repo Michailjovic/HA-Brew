@@ -49,11 +49,16 @@ class FakeTv:
             "/sec/tv/audio": {"volume": 11, "mute": False},
             SWITCH: {"value": True},
         }
+        self.log_code("DS00-1")
         self.commands: list[tuple[str, dict]] = []
         self.asked: list[str] = []
         self.observed: dict[str, bytes] = {}
         self.owner: dict | None = None  # what pairing wrote to the TV
         self.writer: asyncio.StreamWriter | None = None
+
+    def log_code(self, code: str) -> None:
+        log = json.dumps({"last_error_code": code, "online_status": "online"})
+        self.bodies[local_control.TV_LOG] = {"x.com.samsung.devicelog.connectioninfo": log}
 
     def own(self, _host: str, pin: str, **kwargs) -> SimpleNamespace:
         """Stands in for ``onboard_tv``."""
@@ -128,6 +133,7 @@ async def fake(hass: HomeAssistant, socket_enabled, unused_tcp_port_factory):
         patch.object(local_control, "DIAL_IN_TIMEOUT", 3),
         patch.object(local_control, "RESET_SETTLE", 0),
         patch.object(local_control, "HOLD_TIME", 0.2),
+        patch.object(local_control, "COME_BACK", 0.3),
         patch.object(local_control, "CONNECT_WAIT", 0.5),
         patch.object(local_control.network, "async_get_source_ip", AsyncMock(return_value="127.0.0.1")),
         patch.object(ocf, "discover", lambda host: lib.discover(host)),
@@ -420,12 +426,61 @@ async def test_tv_hangs_up_after_pairing(hass: HomeAssistant, setup, fake) -> No
     assert result["type"] == "create_entry" and not tv.posts
 
 
+async def test_service_of_the_tv_is_off(hass: HomeAssistant, setup, fake) -> None:  # noqa: F811
+    entry, _ = setup
+    fake.log_code("DS01-1")
+    await pair(hass, entry, fake)
+    command = (local_control.TV_SERVICE, {"x.com.samsung.calmconnection.command": "enableThing"})
+    assert fake.commands == [command]
+    lines = [line["detail"] for line in entry.runtime_data.local.journal if "SmartThings service" in line["event"]]
+    assert lines == ["was off (DS01-1), turned on: no answer"]
+
+    # a TV whose service runs is left alone
+    fake.commands.clear()
+    fake.log_code("DS00-1")
+    with patch("aiosamstream.ocf.onboard._open_owner", OwnerSession().open):
+        result = await finish(hass, await start_flow(hass, entry, "local_connect"))
+    assert result["type"] == "create_entry" and not fake.commands
+
+
+async def test_tv_forgot_its_owner(hass: HomeAssistant, setup, fake) -> None:  # noqa: F811
+    """It refuses our key: pairing is offered again and the entities follow the new connection."""
+    entry, _ = setup
+    await pair(hass, entry, fake)
+    await fake.leave()
+    await until(hass, lambda: not entry.runtime_data.local.connected)
+    cloud = local_control.get_cloud(hass)
+    refused = OcfOnboardError("no HelloVerifyRequest from the TV")
+    with (
+        patch("aiosamstream.ocf.onboard._open_owner", side_effect=refused),
+        patch.object(cloud, "async_check", AsyncMock(return_value=False)),
+    ):
+        result = await finish(hass, await start_flow(hass, entry, "local_connect"))
+    assert (result["step_id"], result["menu_options"]) == ("local_free", ["local_pair"])
+    assert not await cloud.async_is_paired(entry.entry_id)
+
+    fake.owner = None
+    result = await submit(hass, await choose(hass, result, "local_pair"))
+    result = await submit(hass, result, pin="12345678")
+    async with asyncio.timeout(10):
+        while fake.owner is None:
+            await asyncio.sleep(0.02)
+    await fake.connect()
+    assert (await finish(hass, result))["type"] == "create_entry"
+    await hass.async_block_till_done()
+    await until(hass, lambda: entry.runtime_data.local.connected)
+
+
 async def test_tv_stays_away(hass: HomeAssistant, setup, fake) -> None:  # noqa: F811
     entry, _ = setup
     await pair(hass, entry, fake)
     await fake.leave()
     await until(hass, lambda: not entry.runtime_data.local.connected)
-    with patch("aiosamstream.ocf.onboard._open_owner", side_effect=OcfOnboardError("no secure port")):
+    cloud = local_control.get_cloud(hass)
+    with (
+        patch("aiosamstream.ocf.onboard._open_owner", side_effect=OcfOnboardError("no secure port")),
+        patch.object(cloud, "async_check", AsyncMock(return_value=True)),
+    ):
         result = await finish(hass, await start_flow(hass, entry, "local_connect"))
     assert result["step_id"] == "local_unstable"
 

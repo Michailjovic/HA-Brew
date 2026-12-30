@@ -437,7 +437,7 @@
       },
       "local_unstable": {
         "title": "Televize se neudrží připojená",
-        "description": "**{name}** patří tomuto Home Assistantu, ale teď k němu není připojená.\n\nNech ji zapnutou a vyber **Připojit televizi znovu**, PIN není potřeba. Když to nepomůže, odpoj ji nejdřív na minutu ze zásuvky. Co televize řekla, je v atributu `journal` entity *Místní ovládání*.",
+        "description": "**{name}** patří tomuto Home Assistantu, ale teď k němu není připojená.\n\nNech ji zapnutou a vyber **Připojit televizi znovu**, PIN není potřeba. Když to nepomůže, odpoj ji nejdřív na minutu ze zásuvky.\n\n`{error}`",
         "menu_options": {
           "local_connect": "Připojit televizi znovu",
           "local_done": "Nechat zapnuté a počkat na televizi",
