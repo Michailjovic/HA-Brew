@@ -137,7 +137,10 @@ class TizenDevice:
         check_id(app_id)
         async with self._connection() as conn:
             reply = await conn.shell(f"0 was_execute {app_id}", timeout=20)
-        if re.search(r"launch failed|not exist|not found", reply, re.IGNORECASE) or "launched" not in reply.lower():
+        # "launched" = started, "resumed" = it ran in the background and came back on screen
+        if re.search(r"launch failed|not exist|not found", reply, re.IGNORECASE) or not re.search(
+            r"\b(launched|resumed)\b", reply, re.IGNORECASE
+        ):
             raise TizenLaunchError(reply.strip() or "No reply from the TV")
         return reply.strip()
 

@@ -57,6 +57,22 @@ async def test_launch(hass: HomeAssistant, tv, hass_ws_client, sdbd) -> None:  #
     assert res["error"]["code"] == "launch_failed"
 
 
+async def test_launch_from_background(hass: HomeAssistant, tv, hass_ws_client, sdbd) -> None:  # noqa: F811
+    entry, _ = tv
+    sdbd.running.add("NuvioTV001.NuvioTV")
+    client = await hass_ws_client(hass)
+    with patch.object(entry.runtime_data.messages, "async_app_opened") as opened:
+        res = await _ws(
+            client,
+            {"type": "habrew/app/launch", "entry_id": entry.entry_id, "app_id": "NuvioTV001.NuvioTV"},
+        )
+        assert res["success"], res
+        opened.assert_called_once_with("NuvioTV001.NuvioTV")
+        res = await _ws(client, {"type": "habrew/app/launch", "entry_id": entry.entry_id, "app_id": "Missing.App"})
+        assert res["error"]["code"] == "launch_failed"
+        opened.assert_called_once()
+
+
 async def test_offline_without_wake(hass: HomeAssistant, tv, hass_ws_client, sdbd) -> None:  # noqa: F811
     entry, _ = tv
     sdbd.awake = False

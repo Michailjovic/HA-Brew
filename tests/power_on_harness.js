@@ -170,12 +170,19 @@ async function scenario(name, run, keep = false) {
   await scenario("back: from the background, not told", async () => { tv.running.add(NUVIO); await asleep(12); tv.running.delete(NUVIO); await wait(12); });
   await scenario("back: from the background, then another app", async () => { tv.running.add(NUVIO); await asleep(12); await front(NUVIO); await wait(8); await open("gggggggggg.App"); tv.running.delete(NUVIO); await wait(12); });
   await scenario("back: told about a closed app", async () => { await asleep(12); await front("hhhhhhhhhh.Gone"); await wait(12); });
+  const left = (app) => { tv.running.delete(app); return call("POST", "/front", { app, closed: true }); };
+  const quick = async () => { tv.running.add(NUVIO); await asleep(0); while (tv.launches.length < 1) await wait(0.25); await front(NUVIO); await wait(0.5); };
+  await scenario("back: left before the first look", async () => { await quick(); await left(NUVIO); await wait(15); });
+  await scenario("back: left before the first look, not told", async () => { await quick(); tv.running.delete(NUVIO); await wait(15); });
+  await scenario("back: left before the first look, ends slowly", async () => { await quick(); await call("POST", "/front", { app: NUVIO, closed: true }); await wait(6); tv.running.delete(NUVIO); await wait(12); });
+  await scenario("back: left, another app opened", async () => { await asleep(12); await open(NUVIO); await left(NUVIO); await wait(1); await open("iiiiiiiiii.App"); await wait(12); });
+  await scenario("back: left and told", async () => { await asleep(12); await open(NUVIO); await left(NUVIO); await wait(20); });
+  await scenario("back: told, but still runs", async () => { await asleep(12); await open(NUVIO); await call("POST", "/front", { app: NUVIO, closed: true }); await wait(25); });
   await scenario("playing", async () => { tv.playing = true; await wait(6); }, true);
   await scenario("paused", async () => { tv.paused = true; await wait(6); }, true);
   await scenario("no video", async () => { await wait(6); }, true);
   await scenario("back: standby", async () => { await open("eeeeeeeeee.App"); tv.power = "standby"; await wait(10); tv.running.clear(); tv.power = "on"; await wait(20); }, true);
   await scenario("back: started", async () => { stopService(); reboot(60, "b6"); startService(); await wait(20); });
   await scenario("nothing chosen", async () => { await call("POST", "/config", { power_on_app: null, other_apps: [] }); tv.power = "standby"; await wait(25); tv.power = "on"; await wait(25); });
-  console.log(JSON.stringify(results));
-  process.exit(0);
+  process.stdout.write(JSON.stringify(results), () => process.exit(0)); // a pipe takes 64 kB at once
 })().catch((err) => { console.error(err); process.exit(1); });

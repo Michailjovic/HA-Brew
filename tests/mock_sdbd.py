@@ -28,6 +28,7 @@ class MockSdbd:
         self.pushed: bytes | None = None
         self.installs: list[str] = []
         self.launched: list[str] = []
+        self.running: set[str] = set()  # apps in the background: the TV answers "resumed"
         self.on_launch: Callable[[str], None] | None = None
         self.uninstall_allowed = True  # False = TV accepts the command but keeps the app (2021+ models)
         self.uninstall_by: str | None = None  # "package" | "app" = the only id the TV accepts, None = both
@@ -108,6 +109,12 @@ class MockSdbd:
                 self.launched.append(app_id)
                 if self.on_launch:
                     self.on_launch(app_id)
+                if app_id in self.running:  # as a 2025 M70 (Tizen 9) says it
+                    pkg = app_id.split(".")[0]
+                    return (
+                        f"launch app {app_id}\napp_id[{pkg}] launch start\napp_id[{pkg}] resumed\n"
+                        "spend time for wascmd is [91]ms\n"
+                    )
                 return f"app_id[{app_id.split('.')[0]}] launched\n"
             return f"app_id[{app_id}] launch failed[-1]\n"
         if svc.startswith("shell:0 vd_appuninstall"):

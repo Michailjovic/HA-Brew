@@ -1023,6 +1023,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
                 translation_key="tv_unreachable",
                 translation_placeholders={"error": str(err)},
             ) from err
+        self.messages.async_app_opened(app_id)
 
     # ------------------------------------------------------------------ install
 

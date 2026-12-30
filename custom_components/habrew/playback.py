@@ -182,6 +182,7 @@ class PlaybackReceiver:
         app = self.apps[sid]
         position, duration = _seconds(report.get("position")), _seconds(report.get("duration"))
         app.move(position if duration else None, duration if position is not None else None, report["state"])
+        was_open = app.state in ON_SCREEN
         app.state = report["state"]
         app.reported_at = time.monotonic()
         closed_by = report.get("closed_by")
@@ -204,6 +205,8 @@ class PlaybackReceiver:
             app.last_key = dt_util.utcnow().replace(microsecond=0) - timedelta(seconds=int(age))
         self._start_timeout(app)
         self._notify()
+        if was_open and app.closed_by == "exit" and (app_id := self.coordinator.app_id(sid)):
+            self.coordinator.messages.async_app_left(app_id)
 
     # ------------------------------------------------------------------ commands
 

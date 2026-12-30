@@ -1,3 +1,7 @@
+## 1.2.6
+
+- Returns to the chosen app also after an app that was open only for a few seconds right after the TV was turned on. This works for apps that report playback (Nuvio).
+
 ## 1.2.5
 
 - Returns to the chosen app also after an app that was opened again from the background, for example Nuvio that stayed open while the TV was off. The TV does not say that such an app came back on screen, so Home Assistant passes it on: at once for Nuvio, for Stremio as soon as a film plays.

@@ -138,7 +138,8 @@ class HaBrewCard extends HTMLElement {
       tv.apps.sort((a, b) => a.name.localeCompare(b.name));
       for (const app of tv.apps) app.launch = launch[app.key];
     }
-    return [...tvs.values()].sort((a, b) => a.name.localeCompare(b.name));
+    // an AV receiver and a projector are HA-Brew devices too, but they have no apps
+    return [...tvs.values()].filter((tv) => tv.apps.length).sort((a, b) => a.name.localeCompare(b.name));
   }
 
   _update() {

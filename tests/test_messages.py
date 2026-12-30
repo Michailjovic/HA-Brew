@@ -410,6 +410,23 @@ async def test_the_tv_is_told_what_is_on_screen(hass: HomeAssistant, setup, hass
         await hass.async_block_till_done(wait_background_tasks=True)
         assert told() == ["NuvioTV001.NuvioTV"]
 
+        # left with Back: told too, but only to a version that understands it
+        playback.async_report("app1", {"state": "off", "closed_by": "exit"})
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert post.call_args_list == []
+        info["exited"] = None  # 1.2.6
+        info["on_screen"] = "HavenHome1.Haven"
+        await messages.async_sync()
+        for closed_by, expected in (("hidden", []), ("exit", [{"app": "NuvioTV001.NuvioTV", "closed": True}])):
+            playback.async_report("app1", {"state": "idle"})
+            await hass.async_block_till_done(wait_background_tasks=True)
+            post.reset_mock()
+            for _ in range(2):  # said twice, told once
+                playback.async_report("app1", {"state": "off", "closed_by": closed_by})
+            await hass.async_block_till_done(wait_background_tasks=True)
+            assert [c.args[1] for c in post.call_args_list] == expected
+        post.reset_mock()
+
         post.side_effect = TimeoutError
         await messages.async_tell_front("NuvioTV001.NuvioTV")  # quiet
         post.side_effect = None
@@ -471,6 +488,12 @@ async def test_opening_the_app_on_the_tv(tmp_path) -> None:
         "back: from the background, not told": [haven],
         "back: from the background, then another app": [haven],
         "back: told about a closed app": [haven],
+        "back: left before the first look": [haven, haven],
+        "back: left before the first look, not told": [haven],
+        "back: left before the first look, ends slowly": [haven, haven],
+        "back: left, another app opened": [haven],
+        "back: left and told": [haven, haven],
+        "back: told, but still runs": [haven],
         "playing": [],
         "paused": [],
         "no video": [],

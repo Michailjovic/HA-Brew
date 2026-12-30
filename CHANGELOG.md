@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.11.0b17] - 2026-12-30
+
+Samsung: after updating HA-Brew, update the app *HA-Brew Messages* on the TV as well (1.2.6).
+
+### Fixed
+- *Return to it when another app closes* did nothing after Nuvio that was opened and left within a few seconds after the TV was turned on. HA-Brew Messages was still opening the chosen app then and did not notice Nuvio; now Nuvio's own report is used.
+- Samsung: opening an app that was already running in the background showed the error *The TV could not start the app: ... resumed*, although the TV brought it back on screen.
+- *Return to it when another app closes* works also after an app opened from Home Assistant that was still running in the background.
+- The dashboard card *HA-Brew: TV apps* without a chosen TV listed an AV receiver and a projector as TVs without apps.
+
 ## [0.11.0b16] - 2026-12-27
 
 Samsung: after updating HA-Brew, update the app *HA-Brew Messages* on the TV as well (1.2.5).

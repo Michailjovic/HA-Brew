@@ -8,7 +8,7 @@
  *   POST /notify  {id, title, message, duration}           needs the header X-HA-Brew-Token
  *   POST /config  {power_on_app, other_apps, return_to_app}  needs the header X-HA-Brew-Token
  *   POST /youtube {open}                                   needs the header X-HA-Brew-Token
- *   POST /front   {app}                                    needs the header X-HA-Brew-Token
+ *   POST /front   {app, closed}                            needs the header X-HA-Brew-Token
  *   GET  /debug                                            beta only: running apps, activity of the video decoder
  *
  * ES5, no dependencies. The token is written into the package when HA-Brew installs it.
@@ -73,6 +73,7 @@ var CFG = {
   poll: 2000,
   backPoll: 1500, // while watching for closed apps
   settle: 3, // seconds after an app closed in which another one may still open
+  leave: 10, // seconds an app that was left may take to end
   fade: 6, // seconds the video of a closed app may take to stop
   interrupts: "/proc/interrupts",
   idlePoll: 10000, // no app chosen
@@ -224,17 +225,20 @@ function judge(now, first) {
 // An app left with the Home button keeps running, so the home screen stays reachable that way.
 // An app that comes back from the background does not start: nothing here shows it. Home Assistant often knows
 // (Nuvio reports to it, Stremio plays), so it says which app is on screen: POST /front {app}.
+// Nuvio also reports that it was left. That matters when it was open for a few seconds only, while this service
+// was opening the chosen app and did not look: POST /front {app, closed: true}.
 
 var order = {}; // running app -> number, the highest started last; 1 = in the background
 var numbers = 0;
 var opened = null; // app this service has just opened; it may have been running already
 var shown = null; // app Home Assistant has just seen on screen
+var exited = null; // {app, at}: Home Assistant says that somebody has just left this app
 var closed = null; // {app, at}: the app on screen has just closed
 var decoder = null; // {at, lines} of the last look
 
 function forgetApps() {
   order = {};
-  shown = closed = null;
+  shown = exited = closed = null;
 }
 
 function frontApp() {
@@ -384,6 +388,14 @@ function compareApps(now, plays, apps, done) {
     log("started: " + app);
     closed = null;
   });
+  if (exited && (apps.indexOf(exited.app) < 0 || now.mono - exited.at > CFG.leave)) {
+    front = frontApp();
+    if (!closed && apps.indexOf(exited.app) < 0 && exited.app !== config.app && (front === null || front === config.app)) {
+      log("closed: " + exited.app + " (says Home Assistant)");
+      closed = { app: exited.app, at: now.mono };
+    }
+    exited = null;
+  }
   if (!closed || now.mono - closed.at < CFG.settle) return done(false);
   if (plays && now.mono - closed.at < CFG.settle + CFG.fade) return done(false);
   if (plays) log("not opening an app: something plays");
@@ -591,6 +603,7 @@ function health() {
       playback: playback,
       youtube_open: youtubeOpen,
       shown: shown, // taken over with the next look
+      exited: exited, // the same
       file: configFile,
       saved: configFile !== null,
       tracking: stateFile !== null,
@@ -646,7 +659,13 @@ function handle(req, res) {
     }
     if (req.url === "/front") {
       if (typeof data.app !== "string" || !APP_ID.test(data.app)) return reply(res, 400, { error: "no app" });
-      shown = data.app;
+      if (data.closed === true) {
+        exited = { app: data.app, at: look().mono };
+        if (shown === data.app) shown = null;
+      } else {
+        shown = data.app;
+        if (exited && exited.app === shown) exited = null; // opened again
+      }
       return reply(res, 200, { error: null });
     }
     var error = notify(data);

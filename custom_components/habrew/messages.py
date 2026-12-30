@@ -64,6 +64,7 @@ class TvMessages:
         self.wants_youtube = False  # the app on the TV takes the answer (1.2.3 or newer)
         self.youtube = YoutubeWatch(hass, coordinator)
         self._takes_front = False  # 1.2.5 or newer
+        self._takes_exit = False  # 1.2.6 or newer
         self._front: str | None = None  # app subentry id that reported last that it is on screen
 
     def _url(self, path: str) -> str:
@@ -169,6 +170,7 @@ class TvMessages:
         if self.wants_youtube and info["youtube_open"] != self.youtube.told:
             self.youtube.told = None  # the TV restarted the app, tell it again
         self._takes_front = "shown" in info
+        self._takes_exit = "exited" in info
         front = self._reported_front()
         if front is not None and front != info.get("on_screen"):
             await self.async_tell_front(front)  # the first try got lost, or the TV restarted the app
@@ -211,17 +213,31 @@ class TvMessages:
         if front == self._front:
             return
         self._front = front
-        if front is not None and self._takes_front:
+        if front is not None:
+            self.async_app_opened(front)
+
+    @callback
+    def async_app_opened(self, app_id: str) -> None:
+        """It is on screen now, also when it only came back from the background."""
+        if self._takes_front:
             self.coordinator.config_entry.async_create_background_task(
-                self.hass, self.async_tell_front(front), f"{DOMAIN} messages front"
+                self.hass, self.async_tell_front(app_id), f"{DOMAIN} messages front"
             )
 
-    async def async_tell_front(self, app_id: str) -> None:
-        """Quiet when it fails: the next poll of the TV tries again."""
+    @callback
+    def async_app_left(self, app_id: str) -> None:
+        """Somebody left it with Back. The TV may have missed that it was open at all."""
+        if self._takes_exit:
+            self.coordinator.config_entry.async_create_background_task(
+                self.hass, self.async_tell_front(app_id, closed=True), f"{DOMAIN} messages left"
+            )
+
+    async def async_tell_front(self, app_id: str, *, closed: bool = False) -> None:
+        """Quiet when it fails: the next poll of the TV tries again (only for the app on screen)."""
         if not (self._takes_front and self.coordinator.return_to_app):
             return
         try:
-            await self._post("/front", {"app": app_id})
+            await self._post("/front", {"app": app_id, "closed": True} if closed else {"app": app_id})
         except (aiohttp.ClientError, TimeoutError) as err:
             _LOGGER.debug("The app on screen could not be sent to the TV: %s", err)
 
