@@ -36,6 +36,7 @@ from .const import (
     PIN_LOCAL,
     PIN_TAG,
     PLATFORM_TIZEN,
+    PLATFORM_WEBOS,
     PRESET_CUSTOM,
     SOURCE_CATALOG,
     SOURCE_GITHUB,
@@ -53,6 +54,7 @@ from .presets import preset_for_package
 from .stremio import StremioError, get_account, missing, webos_entity
 
 _LOGGER = logging.getLogger(__name__)
+DATES_PATIENCE = 4  # seconds the catalog waits for the dates of its packages
 CATALOG_PATIENCE = 3  # seconds the overview waits for a catalog that was never loaded
 REPO_RX = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
@@ -367,11 +369,16 @@ async def ws_overview(hass: HomeAssistant, connection: websocket_api.ActiveConne
 @websocket_api.async_response
 async def ws_catalog(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     spec = SPECS[msg["platform"]]
+    client = get_catalog_client(hass, spec.key)
     try:
-        catalog = await get_catalog_client(hass, spec.key).get(force=msg["refresh"])
+        catalog = await client.get(force=msg["refresh"])
     except CatalogError as err:
         connection.send_error(msg["id"], "catalog_unavailable", str(err))
         return
+    pending: set[asyncio.Task[None]] = set()
+    if spec.key == PLATFORM_WEBOS:  # the Samsung catalog has hundreds of packages and says when apps were added
+        task = hass.async_create_background_task(client.async_dates(catalog), "habrew dates", eager_start=True)
+        _, pending = await asyncio.wait({task}, timeout=DATES_PATIENCE)
     connection.send_result(
         msg["id"],
         {
@@ -381,7 +388,8 @@ async def ws_catalog(hass: HomeAssistant, connection: websocket_api.ActiveConnec
             "generated_at": catalog.generated_at,
             "categories": catalog.categories,
             "category_colors": catalog.category_colors,
-            "entries": [e.as_dict() for e in catalog.entries.values()],
+            "entries": [{**e.as_dict(), "updated": client.updated(e)} for e in catalog.entries.values()],
+            "dates_pending": bool(pending),
         },
     )
 
@@ -474,6 +482,34 @@ async def _new_app(hass: HomeAssistant, entry: HabrewConfigEntry, msg: dict[str,
     return subentry
 
 
+async def _other_source(
+    hass: HomeAssistant, coordinator: HabrewCoordinator, sub: ConfigSubentry, data: dict[str, Any], key: str
+) -> tuple[dict[str, Any], str]:
+    """The same app on the TV from another place in the catalog (a fork). Entities and settings stay."""
+    entry = coordinator.config_entry
+    try:
+        catalog = await get_catalog_client(hass, spec_for(entry.data).key).get()
+    except CatalogError as err:
+        raise _InputError("catalog_unavailable", str(err)) from err
+    item = catalog.entries.get(key)
+    if item is None:
+        raise _InputError("not_found", "App is not in the catalog")
+    release = coordinator.data.releases.get(sub.subentry_id)
+    if (
+        data.get(CONF_SOURCE) == SOURCE_MESSAGES
+        or release is None
+        or item.package_id != release.package_id
+        or item.user_settings
+    ):
+        raise _InputError("not_supported", "This is another app; add it instead")
+    unique_id = f"catalog|{item.key}"
+    if any(s.unique_id == unique_id for s in entry.subentries.values() if s is not sub):
+        raise _InputError("already_configured", "This app is already added to this TV")
+    for old in (CONF_PRESET, CONF_REPO, CONF_ASSET_PATTERN, CONF_PRERELEASES, CONF_PIN, CONF_SETTINGS):
+        data.pop(old, None)
+    return {**data, CONF_SOURCE: SOURCE_CATALOG, CONF_CATALOG_KEY: item.key}, unique_id
+
+
 @websocket_api.require_admin
 @websocket_api.websocket_command(
     {
@@ -482,6 +518,7 @@ async def _new_app(hass: HomeAssistant, entry: HabrewConfigEntry, msg: dict[str,
         vol.Required("subentry_id"): str,
         vol.Optional("name"): str,
         vol.Optional("certificate"): str,
+        vol.Optional("catalog_key"): str,
         vol.Optional("repo"): str,
         vol.Optional("asset_pattern"): str,
         vol.Optional("include_prereleases"): bool,
@@ -504,7 +541,9 @@ async def ws_app_update(hass: HomeAssistant, connection: websocket_api.ActiveCon
         unique_id = sub.unique_id
         if "certificate" in msg and spec_for(entry.data).needs_certificate:
             data[CONF_CERTIFICATE] = _checked_certificate(entry, msg["certificate"])
-        if (
+        if "catalog_key" in msg:
+            data, unique_id = await _other_source(hass, coordinator, sub, data, msg["catalog_key"])
+        elif (
             data.get(CONF_SOURCE, SOURCE_GITHUB) == SOURCE_GITHUB
             and {"repo", "asset_pattern", "include_prereleases"} & msg.keys()
         ):
@@ -556,6 +595,8 @@ async def ws_app_update(hass: HomeAssistant, connection: websocket_api.ActiveCon
     except HomeAssistantError as err:
         connection.send_error(msg["id"], err.translation_key or "update_failed", str(err))
         return
+    if unique_id != sub.unique_id and "catalog_key" in msg:
+        coordinator.forget_release(sub.subentry_id)  # before the change, which reloads the entry right away
     changed = hass.config_entries.async_update_subentry(
         entry, sub, data=data, title=(msg.get("name") or "").strip() or sub.title, unique_id=unique_id
     )

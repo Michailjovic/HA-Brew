@@ -14,7 +14,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.habrew.catalog import parse_webosbrew
+from custom_components.habrew.catalog import WEBOS_REPOSITORIES, parse_webosbrew
 from custom_components.habrew.const import DOMAIN
 from custom_components.habrew.drivers.base import DeviceConnectError
 from custom_components.habrew.drivers.webos import WebosDevice, WebosDeviceInfo
@@ -209,6 +209,7 @@ async def lg(hass: HomeAssistant, webos_tv: MockWebosTv):
         patch("custom_components.habrew.coordinator.GitHubClient.latest_asset", AsyncMock(return_value=ASSET)),
         patch("custom_components.habrew.github.GitHubClient.download", AsyncMock(return_value=ipk)) as download,
         patch("custom_components.habrew.catalog.CatalogClient.get", AsyncMock(return_value=catalog)),
+        patch("custom_components.habrew.catalog.CatalogClient.async_dates", AsyncMock()),
         patch("custom_components.habrew.coordinator.check_session", check),
         patch("custom_components.habrew.coordinator.reset_session", reset),
     ):
@@ -397,4 +398,90 @@ async def test_additional_repository_option(hass: HomeAssistant, lg, hass_ws_cli
         assert (await submit([url]))["type"] is FlowResultType.CREATE_ENTRY
         await hass.async_block_till_done()
     assert entry.options["extra_repos"] == [url]
-    assert list(hass.data["habrew"]["catalog_webos"].extra) == [url]
+    assert list(hass.data["habrew"]["catalog_webos"].extra) == [*WEBOS_REPOSITORIES, url]
+
+
+FORK = {
+    "packages": [
+        {
+            "id": "youtube.leanback.v4",
+            "title": "YouTube AdFree (webOS 22+)",
+            "manifest": {
+                "id": "youtube.leanback.v4",
+                "version": "0.8.6",
+                "sourceUrl": "https://github.com/NicholasBly/youtube-webos",
+                "ipkUrl": "https://github.com/NicholasBly/youtube-webos/releases/download/0.8.6/yt_0.8.6_all_webOS22%2B.ipk",
+            },
+        }
+    ]
+}
+
+
+async def test_switch_to_a_fork(hass: HomeAssistant, lg, hass_ws_client) -> None:
+    """The same app from another source: the entities and the settings in Home Assistant stay."""
+    from custom_components.habrew.catalog import CatalogClient
+
+    entry, *_ = lg
+    catalog = parse_webosbrew(webosbrew_listing(b"x"))
+    fork = parse_webosbrew(FORK, WEBOS_REPOSITORIES[0])
+    [item] = fork.entries.values()
+    assert (item.file, item.required_version, item.repo_label) == ("yt_0.8.6_all_webOS22+.ipk", "7.0", "NicholasBly")
+    catalog.entries.update(fork.entries)
+    client = await hass_ws_client(hass)
+
+    async def send(**msg):
+        await client.send_json_auto_id({"entry_id": entry.entry_id, **msg})
+        res = await client.receive_json()
+        await hass.async_block_till_done()
+        return res
+
+    original = "webosbrew:youtube.leanback.v4"
+    with patch.object(CatalogClient, "get", AsyncMock(return_value=catalog)):
+        res = await send(type="habrew/app/add", source="catalog", catalog_key=original)
+        sid = res["result"]["subentry_id"]
+        assert (await send(type="habrew/app/update", subentry_id=sid, playback=True))["success"]
+        assert hass.states.get("update.lg_youtube_adfree").attributes["latest_version"] == "0.5.3"
+
+        assert (await send(type="habrew/app/update", subentry_id=sid, catalog_key=item.key))["success"]
+        sub = entry.subentries[sid]
+        assert (sub.data["catalog_key"], sub.data["playback"]) == (item.key, True)
+        assert sub.unique_id == f"catalog|{item.key}" and sub.title == "YouTube AdFree"
+        assert hass.states.get("update.lg_youtube_adfree").attributes["latest_version"] == "0.8.6"
+
+        # another app is not the same app from elsewhere
+        res = await send(type="habrew/app/update", subentry_id=sid, catalog_key="webosbrew:org.webosbrew.hbchannel")
+        assert res["error"]["code"] == "not_supported"
+        res = await send(type="habrew/app/update", subentry_id=sid, catalog_key="gone")
+        assert res["error"]["code"] == "not_found"
+
+        # and back again
+        assert (await send(type="habrew/app/update", subentry_id=sid, catalog_key=original))["success"]
+        assert hass.states.get("update.lg_youtube_adfree").attributes["latest_version"] == "0.5.3"
+
+
+async def test_dates_of_packages() -> None:
+    """Asked for once per package; an unreachable server is asked again."""
+    import aiohttp
+
+    from custom_components.habrew.catalog import CatalogClient
+
+    asked: list[str] = []
+
+    class Session:
+        def head(self, url, **kwargs):
+            asked.append(url)
+            if url == "https://x/hb.ipk" and asked.count(url) == 1:
+                raise aiohttp.ClientConnectionError
+            response = AsyncMock(status=200, headers={"Last-Modified": "Sat, 18 Apr 2026 14:57:25 GMT"})
+            response.__aenter__.return_value = response
+            return response
+
+    catalog = parse_webosbrew(webosbrew_listing(b"x"))
+    client = CatalogClient(Session(), "x", "https://x", parse_webosbrew)
+    hb = catalog.entries["webosbrew:org.webosbrew.hbchannel"]
+    await client.async_dates(catalog)
+    assert client.updated(catalog.entries["webosbrew:youtube.leanback.v4"]) == "2026-04-18"
+    assert client.updated(hb) == ""
+    await client.async_dates(catalog)
+    assert client.updated(hb) == "2026-04-18"
+    assert len(asked) == len(catalog.entries) + 1

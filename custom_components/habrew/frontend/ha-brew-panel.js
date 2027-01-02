@@ -124,6 +124,15 @@ const STRINGS = {
     sort_name: "By name",
     sort_added: "Newest first",
     sort_downloads: "Most downloaded",
+    sort_updated: "Recently updated",
+    updated: "updated {d}",
+    switch_to: "Switch to this one",
+    switch_hint: "The TV can hold only one of them, so this one is installed over {app}. Entities, playback reports and other settings in Home Assistant stay. You may have to sign in again and set the app up.",
+    switch_hint_on: "The TV has to be on.",
+    done_switch: "{app} now comes from {repo}",
+    "about_webosbrew/youtube-webos": "The original: no ads, SponsorBlock. It takes the place of LG's own YouTube.",
+    "about_NicholasBly/youtube-webos": "Made from the one by webosbrew, with more in it: always the highest quality, DeArrow, dislike counts, the screen of an OLED off with the red button. Takes the place of YouTube AdFree by webosbrew, the TV can hold only one of them.",
+    "about_foxi69/youtube-webos": "Made from the one by NicholasBly, with the most in it, such as filters of what YouTube offers, and themes. An app of its own, so it can be next to YouTube AdFree. Uninstalling one of them can sign you out of the other.",
     new: "new",
     downloads: "{n} downloads",
     screenshots: "Screenshots",
@@ -358,6 +367,15 @@ const STRINGS = {
     sort_name: "Podle názvu",
     sort_added: "Nejnovější",
     sort_downloads: "Nejstahovanější",
+    sort_updated: "Naposledy aktualizované",
+    updated: "aktualizováno {d}",
+    switch_to: "Přejít na tuto verzi",
+    switch_hint: "V televizi může být jen jedna z nich, proto se tahle nainstaluje přes {app}. Entity, hlášení přehrávání a další nastavení v Home Assistantu zůstanou. V aplikaci se možná budeš muset znovu přihlásit a nastavit si ji.",
+    switch_hint_on: "Televize musí být zapnutá.",
+    done_switch: "{app} se teď bere z {repo}",
+    "about_webosbrew/youtube-webos": "Původní verze: bez reklam, se SponsorBlockem. Zabere místo YouTube od LG.",
+    "about_NicholasBly/youtube-webos": "Vychází z verze od webosbrew a umí víc: vždy nejvyšší kvalita, DeArrow, počty „nelíbí se“, zhasnutí obrazovky u OLED červeným tlačítkem. Nahradí YouTube AdFree od webosbrew, v televizi může být jen jedna z nich.",
+    "about_foxi69/youtube-webos": "Vychází z verze od NicholasBly a umí toho nejvíc, třeba filtrovat, co YouTube nabízí, a má motivy. Je to samostatná aplikace, může být vedle YouTube AdFree. Odinstalování jedné může odhlásit i druhou.",
     new: "nové",
     downloads: "{n} stažení",
     screenshots: "Snímky obrazovky",
@@ -677,6 +695,7 @@ class HaBrewPanel extends HTMLElement {
       if (platform !== this._catalogPlatform) return; // the user switched meanwhile
       this._catalog = this._catalogs[platform];
       this._catalogError = null;
+      if (this._catalog.dates_pending) this._loadDates(platform);
       if (!this._sorts().includes(this._filter.sort)) this._filter.sort = "name";
     } catch (err) {
       if (platform !== this._catalogPlatform) return;
@@ -685,9 +704,29 @@ class HaBrewPanel extends HTMLElement {
     }
   }
 
+  /** When the packages were published takes longer to find out than what is in the catalog. */
+  async _loadDates(platform) {
+    for (let i = 0; i < 5; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      if (!this.isConnected) return;
+      let fresh;
+      try {
+        fresh = await this._ws("catalog", { refresh: false, platform });
+      } catch (_err) {
+        return;
+      }
+      if (fresh.dates_pending) continue;
+      this._catalogs[platform] = fresh;
+      if (platform !== this._catalogPlatform) return;
+      this._catalog = fresh;
+      if (this._tab === "catalog" && !this._form) this._render();
+      return;
+    }
+  }
+
   _sorts() {
     const entries = this._catalog?.entries || [];
-    return ["name", ...(entries.some((e) => e.added) ? ["added"] : []), ...(entries.some((e) => e.downloads) ? ["downloads"] : [])];
+    return ["name", ...(entries.some((e) => e.added) ? ["added"] : []), ...(entries.some((e) => e.updated) ? ["updated"] : []), ...(entries.some((e) => e.downloads) ? ["downloads"] : [])];
   }
 
   // ------------------------------------------------------------------ events
@@ -991,6 +1030,16 @@ class HaBrewPanel extends HTMLElement {
       payload = { entry_id: entry, source: "messages" };
     } else {
       payload = { entry_id: entry, source: "catalog", catalog_key: fd.catalog_key, settings };
+    }
+    if (kind === "catalog" && this._form.mode === "switch") {
+      const changed = { entry_id: entry, subentry_id: fd.subentry_id, catalog_key: fd.catalog_key };
+      if (!(await this._run("form", () => this._ws("app/update", changed), null, onError))) return;
+      this._form = null;
+      this._toast(this.t("done_switch", { app: fd.catalog_label, repo: fd.catalog_repo }));
+      await this._load(true);
+      this._render();
+      if (fd.install_now === "on") await this._installWhenReady(entry, fd.subentry_id, fd.catalog_label);
+      return;
     }
     if (fd.certificate) payload.certificate = fd.certificate;
     const installNow = fd.install_now === "on";
@@ -1711,10 +1760,10 @@ class HaBrewPanel extends HTMLElement {
     return `<div class="hint warn">${this.t("no_certs")} <button class="btn small" data-action="open-config">${this.t("add_cert")}</button></div>`;
   }
 
-  _formButtons(withInstall = true, label = null) {
+  _formButtons(withInstall = true, label = null, installNow = false) {
     const busy = this._busy.form;
     return `${this._form?.error ? `<div class="form-error err">${esc(this._form.error)}</div>` : ""}<div class="form-actions">
-      ${withInstall ? `<label class="check"><input type="checkbox" name="install_now"> ${this.t("install_now")}</label>` : ""}
+      ${withInstall ? `<label class="check"><input type="checkbox" name="install_now" ${installNow ? "checked" : ""}> ${this.t("install_now")}</label>` : ""}
       <button type="button" class="btn" data-action="form-cancel">${this.t("cancel")}</button>
       <button type="button" class="btn primary" data-action="form-submit" ${busy ? "disabled" : ""}>${label || this.t("save")}</button>
     </div>`;
@@ -1852,6 +1901,7 @@ class HaBrewPanel extends HTMLElement {
       // a new variant of an old app is not a new app; entries without a date are old
       g.added = g.entries.every((e) => e.added) ? g.entries.map((e) => e.added).sort()[0] : "";
       g.downloads = Math.max(...g.entries.map((e) => e.downloads || 0));
+      g.updated = g.entries.map((e) => e.updated || "").sort().pop();
     }
     return [...groups.values()];
   }
@@ -1863,7 +1913,11 @@ class HaBrewPanel extends HTMLElement {
     if (managed) return { state: "managed", version: managed.installed_version || managed.latest_version || "" };
     // the same package from another source (a fork, GitHub): the TV can hold only one of them
     const other = tv.apps.find((a) => a.package_id && pkgs.has(a.package_id));
-    if (other) return { state: "other", app: other.title };
+    if (other) {
+      // it can be replaced in place, unless values have to be filled in first
+      const into = other.source === "messages" ? null : g.entries.find((e) => e.package_id === other.package_id && !e.user_settings);
+      return { state: "other", app: other.title, sub: other.subentry_id, into: into?.key };
+    }
     const installed = tv.tv_apps.find((a) => a.origin === "sideload" && !a.managed_by && pkgs.has(a.package_id));
     if (installed) return { state: "installed", version: installed.version, package_id: installed.package_id };
     return { state: "none" };
@@ -1885,7 +1939,7 @@ class HaBrewPanel extends HTMLElement {
       .filter((g) => !q || g.entries.some((e) => `${e.name} ${e.variant} ${e.description} ${e.repo}`.toLowerCase().includes(q)))
       .sort((a, b) => {
         const by = this._filter.sort;
-        return (by === "added" ? b.added.localeCompare(a.added) : by === "downloads" ? b.downloads - a.downloads : 0) || a.name.localeCompare(b.name);
+        return (by === "added" || by === "updated" ? b[by].localeCompare(a[by]) : by === "downloads" ? b.downloads - a.downloads : 0) || a.name.localeCompare(b.name);
       });
     if (!groups.length) return `<div class="empty wide">${this.t("nothing_found")}</div>`;
     const newSince = new Date(Date.now() - NEW_DAYS * 86400000).toISOString().slice(0, 10);
@@ -1908,6 +1962,8 @@ class HaBrewPanel extends HTMLElement {
         let button;
         if (statuses.some((st) => st.state === "installed")) {
           button = `<button class="btn primary small" data-action="form-catalog" data-mode="takeover" data-key="${esc(g.id)}">${this.t("take_over")}</button>`;
+        } else if (statuses.some((st) => st.into) && statuses.every((st) => st.state !== "none")) {
+          button = `<button class="btn primary small" data-action="form-catalog" data-mode="switch" data-key="${esc(g.id)}">${this.t("switch_to")}</button>`;
         } else if (statuses.length && statuses.every((st) => ["managed", "other"].includes(st.state))) {
           button = `<button class="btn small" data-action="tab" data-tab="tvs">${this.t("show")}</button>`;
         } else {
@@ -1924,9 +1980,10 @@ class HaBrewPanel extends HTMLElement {
             ${e.icon ? `<img class="app-icon big" src="${esc(e.icon)}" alt="" loading="lazy">` : `<div class="app-icon big ph"><ha-icon icon="mdi:application"></ha-icon></div>`}
             <div><div class="app-name">${esc(g.name)} ${g.added && g.added >= newSince ? `<span class="chip ok">${this.t("new")}</span>` : ""}${e.repo_label ? `<span class="chip">${esc(e.repo_label)}</span>` : ""}</div>${subtitle ? `<div class="muted small">${subtitle}</div>` : ""}</div>
           </div>
-          <div class="desc">${esc(e.description)}</div>
+          ${STRINGS.en[`about_${e.repo}`] ? `<div class="desc about">${this.t(`about_${e.repo}`)}</div>` : `<div class="desc">${esc(e.description)}</div>`}
           <div class="meta"><span class="ver">${esc(versions.join(" / ") || "?")}</span>
-            ${minReq ? `<span class="chip">${this.t("requires", { os: osName, v: esc(minReq) })}</span>` : ""}
+            ${minReq ? `<span class="chip">${this.t("requires", { os: osName, v: esc(this._osVersion(this._catalog.platform, minReq)) })}</span>` : ""}
+            ${g.updated ? `<span class="chip">${this.t("updated", { d: this._date(g.updated) })}</span>` : ""}
             ${g.downloads ? `<span class="chip">${this.t("downloads", { n: g.downloads.toLocaleString(this._hass?.language) })}</span>` : ""}
             ${g.entries.some((x) => x.cert_level === "partner") ? `<span class="chip warn">${this.t("partner")}</span>` : ""}${flags}</div>
           ${chips ? `<div class="meta">${chips}</div>` : ""}
@@ -1941,7 +1998,37 @@ class HaBrewPanel extends HTMLElement {
       .join("");
   }
 
+  /** LG sells webOS 7 and newer under the number of a year: 7 is webOS 22, 11 is webOS 26. */
+  _osVersion(platform, version) {
+    const major = Number(String(version).split(".")[0]);
+    return platform === "webos" && major >= 7 && major < 20 ? String(major + 15) : version;
+  }
+
+  /** The same app on the TV from another source, in place of the one that is there. */
+  _switchForm(g, statuses) {
+    const candidates = statuses.filter((st) => st.into);
+    if (!candidates.length) return "";
+    const current = candidates.find((st) => st.tv.entry_id === this._form.entry) || candidates[0];
+    const { tv } = current;
+    const e = g.entries.find((x) => x.key === current.into);
+    const tooNew = e.required_version && tv.platform_version && compareVersions(tv.platform_version, e.required_version) < 0;
+    const os = (v) => esc(this._osVersion(tv.platform, v));
+    return `<form class="inline-form" data-form="switch:${esc(g.id)}">
+      <input type="hidden" name="subentry_id" value="${esc(current.sub)}">
+      <input type="hidden" name="catalog_key" value="${esc(e.key)}">
+      <input type="hidden" name="catalog_label" value="${esc(current.app)}">
+      <input type="hidden" name="catalog_repo" value="${esc(e.repo || g.name)}">
+      <div class="hint form-hint">${this.t("switch_hint", { app: esc(current.app) })}${tv.reachable ? "" : ` ${this.t("switch_hint_on")}`}</div>
+      <label>${this.t("tv")}<select name="entry_id">${candidates
+        .map((st) => `<option value="${st.tv.entry_id}" ${st.tv.entry_id === tv.entry_id ? "selected" : ""}>${esc(st.tv.title)}</option>`)
+        .join("")}</select></label>
+      ${tooNew ? `<div class="hint warn form-hint">${this.t("too_old", { tv: esc(tv.title), os: esc(tv.os_name), v: os(tv.platform_version), r: os(e.required_version) })}</div>` : ""}
+      ${this._formButtons(true, this.t("switch_to"), true)}
+    </form>`;
+  }
+
   _catalogForm(g, statuses) {
+    if (this._form.mode === "switch") return this._switchForm(g, statuses);
     const takeover = this._form.mode === "takeover";
     const candidates = statuses.filter(
       (st) => (!st.tv.needs_certificate || st.tv.certificates.length) && st.state === (takeover ? "installed" : "none"),
@@ -1953,9 +2040,9 @@ class HaBrewPanel extends HTMLElement {
     const variants = takeover ? g.entries.filter((e) => e.package_id === current.package_id) : g.entries;
     // offer a variant that runs on this TV first
     const chosen = variants.find((e) => e.key === this._form.variant) || variants.find((e) => !tooNew(e)) || variants[0];
-    const label = (e) => `${esc(e.variant && e.variant !== e.name ? e.variant : e.name)} (${esc(e.version)}${e.required_version ? `, ${esc(tv.os_name)} ≥ ${esc(e.required_version)}` : ""})`;
+    const label = (e) => `${esc(e.variant && e.variant !== e.name ? e.variant : e.name)} (${esc(e.version)}${e.required_version ? `, ${esc(tv.os_name)} ≥ ${esc(this._osVersion(tv.platform, e.required_version))}` : ""})`;
     const warnings = [
-      tooNew(chosen) ? this.t("too_old", { tv: esc(tv.title), os: esc(tv.os_name), v: esc(tv.platform_version), r: esc(chosen.required_version) }) : "",
+      tooNew(chosen) ? this.t("too_old", { tv: esc(tv.title), os: esc(tv.os_name), v: esc(this._osVersion(tv.platform, tv.platform_version)), r: esc(this._osVersion(tv.platform, chosen.required_version)) }) : "",
       chosen.cert_level === "partner" && tv.certificates.length && tv.certificates.every((c) => c.privilege === "Public") ? this.t("partner_warning") : "",
     ].filter(Boolean);
     return `<form class="inline-form" data-form="catalog:${esc(g.id)}:${takeover}">
@@ -2130,6 +2217,7 @@ input:not([type="checkbox"]), select { min-height:44px; box-sizing:border-box; m
 .item-head { display:flex; gap:12px; align-items:center; }
 .desc { font-size:14px; color: var(--quiet); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 .meta { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+.desc.about { -webkit-line-clamp:unset; display:block; }
 .item-foot { display:flex; justify-content:space-between; align-items:center; margin-top:auto; gap:8px; }
 .item-foot a { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .credit { text-align:center; margin:18px 0; font-size:13px; }

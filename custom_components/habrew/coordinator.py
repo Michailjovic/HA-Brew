@@ -32,7 +32,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from . import certificates
-from .catalog import WEBOSBREW_URL, CatalogClient, CatalogError, parse_webosbrew
+from .catalog import WEBOS_REPOSITORIES, WEBOSBREW_URL, CatalogClient, CatalogError, parse_webosbrew
 from .const import (
     CERT_WARN_DAYS,
     CONF_ASSET_PATTERN,
@@ -218,7 +218,7 @@ def update_extra_repos(hass: HomeAssistant) -> None:
         if spec_for(entry.data).key == PLATFORM_WEBOS
         for url in entry.options.get(CONF_EXTRA_REPOS) or []
     ]
-    get_catalog_client(hass, PLATFORM_WEBOS).set_extra(urls)
+    get_catalog_client(hass, PLATFORM_WEBOS).set_extra([*WEBOS_REPOSITORIES, *urls])
 
 
 def get_catalog_client(hass: HomeAssistant, platform: str = PLATFORM_TIZEN) -> CatalogClient:
@@ -342,6 +342,11 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
         if release is None:
             return None
         return self.installed_version(subentry_id) if self._is_done(subentry_id) else release.version
+
+    def forget_release(self, subentry_id: str) -> None:
+        """The app gets its versions from somewhere else from now on."""
+        self.data.releases.pop(subentry_id, None)
+        self._save()
 
     def playback_webhook(self, subentry_id: str) -> str:
         """Webhook the app reports playback to; stays the same, the installed app has it built in."""

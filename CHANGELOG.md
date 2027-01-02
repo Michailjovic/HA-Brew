@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.12.0b14] - 2027-01-02
+
+### Added
+- **Three YouTube apps in the LG catalog**, each with a description of what it can do and how it differs: *YouTube AdFree* by webosbrew, the one by NicholasBly (TVs from 2022 on) and *YouTube Foxtended*. They are there for everybody, no additional repository has to be set up.
+- **Switch to this one:** an app the TV can hold only once, such as *YouTube AdFree*, moves to another source from the catalog with one click, and back. Entities, playback reports and other settings in Home Assistant stay. Before, the app had to be removed from HA-Brew and added again.
+- **When an app was last updated** in the LG catalog (and for Jellyfin, TizenTube and a few more on Samsung), and sorting by it.
+
+### Changed
+- The catalog and its warnings call LG systems the way LG sells them: *webOS 22* instead of *webOS 7.0*.
+
 ## [0.12.0b13] - 2027-01-02
 
 ### Added

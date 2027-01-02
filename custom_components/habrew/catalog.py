@@ -15,8 +15,9 @@ import re
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
+from email.utils import parsedate_to_datetime
 from typing import Any
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 import aiohttp
 
@@ -25,8 +26,14 @@ _LOGGER = logging.getLogger(__name__)
 CATALOG_URL = "https://apps2samsung.com/catalog/resolved.json"
 WEBOSBREW_URL = "https://repo.webosbrew.org/api/apps.json"
 WEBOSBREW_PROVIDER = "webosbrew"
+# Apps the webOS Homebrew repository does not have; always part of the LG catalog.
+WEBOS_REPOSITORIES = (
+    "https://raw.githubusercontent.com/NicholasBly/youtube-webos/main/repo-webos22.json",
+    "https://raw.githubusercontent.com/foxi69/youtube-webos/main/repo.json",
+)
 CATALOG_TTL = 30 * 60
 COMMUNITY_PROVIDER = "tizen-community"
+DATES_AT_ONCE = 8
 
 # Friendly names for snapshot providers that do not carry their own catalog metadata.
 PROVIDER_NAMES = {
@@ -100,6 +107,7 @@ class CatalogEntry:
     preview_image: str = ""
     screenshots: list[str] = field(default_factory=list)
     added: str = ""  # ISO date the app came to the catalog
+    updated: str = ""  # ISO date of this version
     downloads: int = 0
     tv_version: str = ""  # what the TV reports, when that is not ``version`` (Jellyfin builds: always 0.1.0)
     user_settings: dict[str, Any] | None = None  # values to fill in before installing
@@ -248,6 +256,7 @@ def parse_snapshot(data: dict[str, Any]) -> Catalog:
                         size=asset.get("size", 0),
                         icon=asset.get("icon", ""),
                         repo=repo,
+                        updated=str(releases[0].get("published_at") or "")[:10],
                     )
                 )
     categories.setdefault("other", "Other")
@@ -293,17 +302,21 @@ def parse_webosbrew(data: dict[str, Any], base_url: str = WEBOSBREW_URL) -> Cata
         used.add(category)
         shots = [s.get("url", "") for s in package.get("screenshots") or [] if isinstance(s, dict)]
         key = f"{provider}:{app_id}"
+        file = unquote(url.rsplit("/", 1)[-1])
+        required = _min_release((package.get("requirements") or {}).get("webosRelease"))
+        if not required and "webos22+" in file.lower():
+            required = "7.0"  # what TVs sold as webOS 22 call themselves
         entries[key] = CatalogEntry(
             key=key,
             provider=provider,
-            file=url.rsplit("/", 1)[-1],
+            file=file,
             name=package.get("title") or manifest.get("title") or app_id,
             description=package.get("shortDescription") or manifest.get("appDescription") or "",
             category=category,
             version=str(manifest.get("version") or ""),
             package_id=app_id,
             app_id=app_id,
-            required_version=_min_release((package.get("requirements") or {}).get("webosRelease")),
+            required_version=required,
             url=url,
             sha256=((manifest.get("ipkHash") or {}).get("sha256") or "").lower(),
             size=manifest.get("ipkSize") or 0,
@@ -342,6 +355,8 @@ class CatalogClient:
         self._etag = ""
         self._lock = asyncio.Lock()
         self.extra: dict[str, CatalogClient] = {}
+        self._dates: dict[str, str] = {}  # package URL -> ISO date it was published
+        self._dates_lock = asyncio.Lock()
 
     def set_extra(self, urls: Iterable[str]) -> None:
         """Additional repositories in the format of repo.webosbrew.org (LG)."""
@@ -379,11 +394,7 @@ class CatalogClient:
 
     async def get(self, force: bool = False) -> Catalog:
         """The catalog; a failed refresh falls back to the last copy."""
-        for url, client in list(self.extra.items()):
-            try:
-                await client.get(force)
-            except CatalogError as err:
-                _LOGGER.warning("Repository %s: %s", url, err)
+        await asyncio.gather(*(self._get_extra(url, client, force) for url, client in self.extra.items()))
         async with self._lock:
             if self._catalog is None or force or time.monotonic() - self._fetched >= CATALOG_TTL:
                 try:
@@ -393,6 +404,46 @@ class CatalogClient:
                         raise
                     _LOGGER.warning("Catalog refresh failed, using the last copy: %s", err)
         return self._merged()
+
+    @staticmethod
+    async def _get_extra(url: str, client: CatalogClient, force: bool) -> None:
+        try:
+            await client.get(force)
+        except CatalogError as err:
+            # nobody asked for the built-in ones, so nobody is bothered when they are gone
+            level = logging.DEBUG if url in WEBOS_REPOSITORIES else logging.WARNING
+            _LOGGER.log(level, "Repository %s: %s", url, err)
+
+    async def async_dates(self, catalog: Catalog) -> None:
+        """Find out when the packages were published, for a catalog that does not say so.
+
+        The server with the package knows it, and unlike the GitHub API it has no hourly limit. A package
+        never changes under the same address, so every one is asked about once.
+        """
+        slots = asyncio.Semaphore(DATES_AT_ONCE)
+
+        async def ask(url: str) -> None:
+            async with slots:
+                try:
+                    async with self._session.head(
+                        url,
+                        headers={"User-Agent": self._user_agent},
+                        allow_redirects=True,
+                        timeout=aiohttp.ClientTimeout(total=15),
+                    ) as resp:
+                        modified = resp.headers.get("Last-Modified", "") if resp.status < 400 else ""
+                    self._dates[url] = parsedate_to_datetime(modified).date().isoformat() if modified else ""
+                except (aiohttp.ClientError, TimeoutError) as err:
+                    _LOGGER.debug("No date of %s: %s", url, str(err) or "timeout")  # asked again next time
+                except ValueError:
+                    self._dates[url] = ""
+
+        async with self._dates_lock:
+            missing = {e.url for e in catalog.entries.values() if e.url and not e.updated} - self._dates.keys()
+            await asyncio.gather(*(ask(url) for url in missing))
+
+    def updated(self, entry: CatalogEntry) -> str:
+        return entry.updated or self._dates.get(entry.url, "")
 
     async def _fetch(self) -> None:
         headers = {"User-Agent": self._user_agent, "Accept": "application/json"}
