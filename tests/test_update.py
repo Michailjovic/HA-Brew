@@ -169,6 +169,7 @@ async def test_migrates_device_from_subentry(hass: HomeAssistant, sdbd, tizenbre
         await hass.async_block_till_done()
     [device] = dr.async_entries_for_config_entry(dev_reg, entry.entry_id)
     assert device.config_subentry_id is None
+    assert device.configuration_url == "homeassistant://ha-brew"
     entities = [e for e in er.async_entries_for_config_entry(ent_reg, entry.entry_id) if e.domain == "update"]
     assert [e.unique_id for e in entities] == [f"{entry.entry_id}_app1"]  # "_gone" removed
     assert entities[0].config_subentry_id is None and entities[0].device_id == device.id

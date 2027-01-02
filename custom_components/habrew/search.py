@@ -4,8 +4,8 @@ Each app takes the text in another way:
 
 * YouTube for Tizen and Nuvio have a script of HA-Brew inside, which opens their own search from any screen.
 * The browser of the TV is told by the TV itself (local control).
-* Stremio comes from the TV's store, so nothing can be added to it. It is opened, and the text is typed as soon as
-  somebody opens the search field there.
+
+Stremio is left out: it comes from the TV's store, so nothing can be added to it, and it takes no text when it opens.
 """
 
 from __future__ import annotations
@@ -22,11 +22,10 @@ from homeassistant.const import CONF_HOST
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .const import CONF_SEARCH, DOMAIN, SEARCH_PACKAGES
+from .const import CONF_SEARCH, DOMAIN
 from .drivers.tizen.youtube import search_url
 from .local_control import TYPING
-from .playback import SEARCH_PATIENCE
-from .stremio import SAMSUNG_APP
+from .playback import SEARCH_PATIENCE, is_youtube
 
 if TYPE_CHECKING:
     from .coordinator import HabrewCoordinator
@@ -35,15 +34,8 @@ _LOGGER = logging.getLogger(__name__)
 TIMEOUT = aiohttp.ClientTimeout(total=5)
 POLL = 1.0  # seconds between looks whether the text was taken
 LETTERS = 0.5  # seconds without another letter before a text typed on a card is searched
-FIELD_PATIENCE = 90  # seconds somebody has to open the search field of Stremio
 BROWSER = "Internet"  # what Samsung calls it
-YOUTUBE, NUVIO, STREMIO, WEB = "youtube", "nuvio", "stremio", "browser"
-
-
-def search_supported(coordinator: HabrewCoordinator, subentry_id: str) -> bool:
-    """Whether searching can be added to the app when it is installed."""
-    release = coordinator.data.releases.get(subentry_id)
-    return release is not None and release.package_id in SEARCH_PACKAGES
+YOUTUBE, NUVIO, WEB = "youtube", "nuvio", "browser"
 
 
 @dataclass(frozen=True)
@@ -64,7 +56,6 @@ class TvSearch:
         self._open_app = open_app
         self._number = 0  # of the newest search; older ones give up
         self._typed_at = float("-inf")
-        self._typing: asyncio.Task[None] | None = None  # waits for the search field of Stremio
 
     @property
     def targets(self) -> list[Target]:
@@ -75,12 +66,11 @@ class TvSearch:
                 continue
             release = coordinator.data.releases.get(sid)
             picture = release.icon if release and release.icon else None
-            if sub.data.get(CONF_SEARCH) and search_supported(coordinator, sid):
-                found.append(Target(YOUTUBE, sub.title, app_id, sid, picture))
+            if is_youtube(coordinator, sid):
+                if sub.data.get(CONF_SEARCH):
+                    found.append(Target(YOUTUBE, sub.title, app_id, sid, picture))
             elif sid in coordinator.playback.apps:
                 found.append(Target(NUVIO, sub.title, app_id, sid, picture))
-        if coordinator.stremio.enabled:
-            found.append(Target(STREMIO, "Stremio", SAMSUNG_APP))
         return [*found, Target(WEB, BROWSER)]
 
     @property
@@ -117,11 +107,6 @@ class TvSearch:
             return
         if self._local.app_id != target.app_id:
             await self._open_app(target.app_id)
-        if target.kind == STREMIO:
-            self._typing = self._coordinator.config_entry.async_create_background_task(
-                self._coordinator.hass, self._async_type(text, number), f"{DOMAIN} search in Stremio"
-            )
-            return
         if target.kind == NUVIO:
             taken = await self._coordinator.playback.async_search(target.subentry_id, text)
         else:
@@ -153,9 +138,6 @@ class TvSearch:
 
     def _next(self) -> int:
         self._number += 1
-        if self._typing is not None:
-            self._typing.cancel()
-            self._typing = None
         return self._number
 
     async def _async_youtube(self, target: Target, text: str, number: int) -> bool:
@@ -184,15 +166,3 @@ class TvSearch:
         except TimeoutError:
             pass
         return False
-
-    async def _async_type(self, text: str, number: int) -> None:
-        """Type the text once the search field of Stremio is open."""
-        try:
-            async with asyncio.timeout(FIELD_PATIENCE):
-                while number == self._number:
-                    if self._local.app_id == SAMSUNG_APP and await self._local.async_keyboard_open():
-                        await self._local.async_send_text(text)
-                        return
-                    await asyncio.sleep(POLL)
-        except (HomeAssistantError, TimeoutError) as err:
-            _LOGGER.debug("The text for Stremio was not typed: %r", err)

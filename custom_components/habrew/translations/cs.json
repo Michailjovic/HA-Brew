@@ -272,7 +272,7 @@
       "message": "Tento balíček vyžaduje {os} {required} nebo novější, televize má {os} {current}."
     },
     "settings_missing": {
-      "message": "Aplikace {app} nejdřív potřebuje vyplnit nastavení. Otevřete HA-Brew v postranní liště a klikněte na tužku u aplikace."
+      "message": "Aplikace {app} nejdřív potřebuje vyplnit nastavení. Otevřete HA-Brew v postranní liště a klepněte na aplikaci."
     },
     "settings_failed": {
       "message": "Nastavení se nepodařilo zapsat do balíčku: {error}"
@@ -509,11 +509,11 @@
     },
     "certificate_expiring": {
       "title": "Certifikát {certificate} brzy vyprší",
-      "description": "Podpisový certifikát **{certificate}** televize {tv} vyprší {date} (zbývá dní: {days}). Nainstalované aplikace poběží dál, ale televize může odmítnout aktualizace podepsané prošlým certifikátem.\n\nVytvořte nový certifikát (*HA-Brew → {tv} → Přidat certifikát*) a v panelu HA-Brew ho vyberte u svých aplikací (ikona tužky). Pokud pak televize aktualizaci odmítne kvůli autorskému certifikátu, panel nabídne odinstalaci a novou instalaci."
+      "description": "Podpisový certifikát **{certificate}** televize {tv} vyprší {date} (zbývá dní: {days}). Nainstalované aplikace poběží dál, ale televize může odmítnout aktualizace podepsané prošlým certifikátem.\n\nVytvořte nový certifikát (*HA-Brew → {tv} → Přidat certifikát*) a v panelu HA-Brew ho vyberte u svých aplikací (klepnutí na aplikaci → Zdroj a certifikát). Pokud pak televize aktualizaci odmítne kvůli autorskému certifikátu, panel nabídne odinstalaci a novou instalaci."
     },
     "certificate_expired": {
       "title": "Certifikát {certificate} vypršel",
-      "description": "Podpisový certifikát **{certificate}** televize {tv} vypršel {date}. Televize může odmítnout aktualizace, které jsou jím podepsané.\n\nVytvořte nový certifikát (*HA-Brew → {tv} → Přidat certifikát*) a v panelu HA-Brew ho vyberte u svých aplikací (ikona tužky). Pokud pak televize aktualizaci odmítne kvůli autorskému certifikátu, panel nabídne odinstalaci a novou instalaci."
+      "description": "Podpisový certifikát **{certificate}** televize {tv} vypršel {date}. Televize může odmítnout aktualizace, které jsou jím podepsané.\n\nVytvořte nový certifikát (*HA-Brew → {tv} → Přidat certifikát*) a v panelu HA-Brew ho vyberte u svých aplikací (klepnutí na aplikaci → Zdroj a certifikát). Pokud pak televize aktualizaci odmítne kvůli autorskému certifikátu, panel nabídne odinstalaci a novou instalaci."
     },
     "stremio_signed_out": {
       "title": "Stremio už není připojené",

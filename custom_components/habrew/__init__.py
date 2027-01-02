@@ -123,6 +123,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: HabrewConfigEntry) -> bo
 
     coordinator.playback.async_start()
     entry.async_on_unload(coordinator.playback.async_stop)
+    if coordinator.local.enabled:
+        entry.async_on_unload(coordinator.local.async_add_listener(coordinator.playback.async_shown))
     entry.async_on_unload(hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, coordinator.playback.async_release))
     if messages.messages_subentry(coordinator) is not None:
         entry.async_on_unload(await messages.async_setup_action(hass, coordinator))

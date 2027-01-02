@@ -16,17 +16,15 @@ from aiohttp import web
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
-from custom_components.habrew import search
-from custom_components.habrew.drivers.tizen import inject_search, youtube
-from custom_components.habrew.stremio import SAMSUNG_APP
+from custom_components.habrew import playback, search
+from custom_components.habrew.drivers.tizen import inject_youtube, youtube
 
 from .test_local_control import SCREEN, TV, FakeTv, fake, pair  # noqa: F401  (fixture)
 from .test_playback import _nuvio_wgt
 from .test_update import setup  # noqa: F401  (fixture)
 
-SCRIPTS = Path(youtube.__file__).parent
 PLAYER, APP = "media_player.m70", "NuvioTV001.NuvioTV"
-LAUNCH, IME, KEYS = "/sec/tv/launchapp", "/sec/tv/ime", "/sec/tv/remotecontrol"
+LAUNCH, KEYS = "/sec/tv/launchapp", "/sec/tv/remotecontrol"
 
 
 @pytest.fixture
@@ -34,7 +32,7 @@ def wgt() -> bytes:
     """Nuvio, with the files of YouTube in it."""
     out = io.BytesIO(_nuvio_wgt())
     with zipfile.ZipFile(out, "a") as zf:
-        for name in youtube.ADDITIONS:
+        for name in (youtube.SERVICE, youtube.PAGE):
             zf.writestr(name, "own();")
     return out.getvalue()
 
@@ -74,31 +72,74 @@ def sources(hass: HomeAssistant) -> list[tuple[str, str]]:
     return [(source["name"], source["kind"]) for source in hass.states.get(PLAYER).attributes["search_sources"]]
 
 
-def test_added_to_youtube() -> None:
-    package = io.BytesIO()
-    with zipfile.ZipFile(package, "w") as zf:
-        for name in (*youtube.ADDITIONS, "config.xml"):
+REPORTS = "http://home.test/api/webhook/k"
+
+
+def package(**what) -> tuple[str, str]:
+    """(server, page) of YouTube for Tizen after the additions."""
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as zf:
+        for name in (youtube.SERVICE, youtube.PAGE, "config.xml"):
             zf.writestr(name, "own();")
-    with zipfile.ZipFile(io.BytesIO(inject_search(package.getvalue(), "secret"))) as zf:
+    with zipfile.ZipFile(io.BytesIO(inject_youtube(data.getvalue(), "k", **what))) as zf:
         assert zf.read("config.xml") == b"own();"
-        for name in youtube.ADDITIONS:
-            script = zf.read(name).decode()
-            assert script.startswith("own();") and "/__habrew/secret/" in script and youtube.KEY not in script
+        service, page = (zf.read(name).decode() for name in (youtube.SERVICE, youtube.PAGE))
+    assert service.startswith("own();") and page.startswith("own();")
+    assert "/__habrew/k/" in service and "__HABREW" not in service + page
+    return service[6:], page[6:]
+
+
+def test_added_to_youtube() -> None:
+    service, page = package(search=True, report_to=None)
+    assert "resolveCommand" in page and "habrewSource" not in page and REPORTS not in service
+    service, page = package(search=False, report_to=REPORTS)
+    assert "resolveCommand" not in page and "habrewSource" in page and REPORTS in service and REPORTS not in page
+    service, page = package(search=True, report_to=REPORTS)
+    assert "resolveCommand" in page and '"/__habrew/k/report"' in page
     with pytest.raises(ValueError, match=r"service/dist/index\.js"):
-        inject_search(_nuvio_wgt(), "secret")
+        inject_youtube(_nuvio_wgt(), "k", search=True, report_to=None)
+
+
+def run_scripts(harness: str, tmp_path: Path, **what) -> dict:
+    files = []
+    for name, script in zip(("service.js", "page.js"), package(**what), strict=True):
+        files.append(tmp_path / name)
+        files[-1].write_text(script, encoding="utf-8")
+    command = ["node", str(Path(__file__).with_name(harness)), *map(str, files)]
+    return json.loads(subprocess.run(command, capture_output=True, text=True, check=True, timeout=60).stdout)
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")
-def test_youtube_scripts() -> None:
-    scripts = [str(SCRIPTS / name) for name in youtube.ADDITIONS.values()]
-    harness = Path(__file__).with_name("search_harness.js")
-    run = subprocess.run(["node", str(harness), *scripts], capture_output=True, text=True, check=True, timeout=30)
-    out = json.loads(run.stdout)
+def test_youtube_scripts(tmp_path: Path) -> None:
+    out = run_scripts("search_harness.js", tmp_path, search=True, report_to=None)
     assert out["other"] == 403 and out["wrong"] == [404, 400, 404]
     assert out["early"] == [[200, '{"taken":false}'], [200, '{"taken":false}']]  # kept for a page that comes later
     assert out["starting"] == 0  # YouTube is not ready yet
     assert out["taken"] == [200, '{"taken":true}'] and out["live"] == [200, '{"taken":true}']
     assert out["found"] == ["Pelíšky", "Kolja"]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node.js")
+def test_youtube_playback_script(tmp_path: Path) -> None:
+    out = run_scripts("youtube_harness.js", tmp_path, search=True, report_to=REPORTS)
+
+    def states(name: str) -> list[str]:
+        return [report["state"] for report in out[name]]
+
+    assert states("menu") == ["idle"] and out["menuWaits"] == 0  # a preview is no video
+    assert "title" in out["menu"][0] and out["menu"][0]["title"] == "" and "position" not in out["menu"][0]
+    first = out["playing"][0]
+    assert (first["state"], first["title"], first["detail"], first["duration"]) == ("playing", "Video", "Channel", 600)
+    assert first["path"] == "/api/webhook/k" and first["poster"] == "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg"
+    assert out["waits"] == [[True, False]]
+    assert out["told"] == ["pause", [90, True], "play"]
+    assert states("stuck")[-1] == "paused" and states("again")[-1] == "playing"
+    assert "position" not in out["advert"][-1]
+    assert states("ended") == ["idle"]
+    assert states("shorts") == ["playing"]
+    assert [report["state"] for report in out["old"]] == ["idle", "playing"]
+    assert [(report["state"], report["closed_by"]) for report in out["hidden"]] == [("off", "hidden")]
+    assert out["refused"] == 1
 
 
 async def test_youtube(
@@ -125,7 +166,7 @@ async def test_youtube(
 
     app = web.Application()
     port = unused_tcp_port_factory()
-    with patch.object(search, "SEARCH_PACKAGES", ("NuvioTV001",)), patch.object(youtube, "PORT", port):
+    with patch.object(playback, "YOUTUBE_PACKAGES", ("NuvioTV001",)), patch.object(youtube, "PORT", port):
         assert (await option(hass, ws, entry, search=True))["success"]
         await until(lambda: entry.runtime_data.local.connected)
         assert sources(hass) == [("Nuvio TV", "youtube"), ("Internet", "browser")]
@@ -175,7 +216,59 @@ async def test_youtube(
         await runner.cleanup()
 
 
-async def test_nuvio_browser_and_stremio(
+async def test_youtube_playback(
+    hass: HomeAssistant,
+    setup,  # noqa: F811
+    fake,  # noqa: F811
+    sdbd,
+    hass_ws_client,
+    hass_client_no_auth,
+) -> None:
+    entry, _ = setup
+    await pair(hass, entry, fake)
+    await hass.config.async_update(internal_url="http://192.168.1.2:8123")
+    with patch.object(playback, "YOUTUBE_PACKAGES", ("NuvioTV001",)):
+        assert (await option(hass, await hass_ws_client(hass), entry, playback=True))["success"]
+        coordinator = entry.runtime_data
+        assert sources(hass) == [("Internet", "browser")]  # searching is another switch
+        webhook = f"/api/webhook/{coordinator.playback_webhook('app1')}"
+        await hass.services.async_call("update", "install", {"entity_id": "update.m70_nuvio_tv"}, blocking=True)
+        with zipfile.ZipFile(io.BytesIO(sdbd.pushed)) as zf:
+            assert f"http://192.168.1.2:8123{webhook}" in zf.read(youtube.SERVICE).decode()
+            assert "resolveCommand" not in zf.read(youtube.PAGE).decode()
+
+        ws = await hass_ws_client(hass)  # what the panel shows
+        await ws.send_json_auto_id({"type": "habrew/overview"})
+        shown = (await ws.receive_json())["result"]["tvs"][0]
+        assert (shown["player"], shown["screen"]) == (PLAYER, "sensor.m70_on_screen")
+        assert (
+            shown["local_control"]["enabled"] and shown["apps"][0]["playback"] and shown["apps"][0]["search_supported"]
+        )
+
+        http = await hass_client_no_auth()
+        show(fake, APP)
+        await until(lambda: coordinator.local.app_id == APP)
+        picture = "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg"
+        video = {"state": "playing", "title": "Video", "detail": "Channel", "poster": picture}
+        with patch.object(coordinator.playback._finder, "async_find") as find:
+            await http.post(webhook, json={**video, "position": 5, "duration": 600})
+            await hass.async_block_till_done()
+        find.assert_not_called()  # it is no film
+        state = hass.states.get(PLAYER)
+        assert (state.state, state.attributes["media_title"]) == ("playing", "Video")
+        assert (state.attributes["media_content_type"], state.attributes["media_duration"]) == ("video", 600)
+        sensor = "sensor.m70_nuvio_tv_playback"
+        assert hass.states.get(sensor).state == "playing" and hass.states.get(sensor).attributes["poster"] == picture
+
+        # left without a word from the page
+        show(fake, "org.tizen.other")
+        await until(lambda: hass.states.get(sensor).state == "off")
+        assert hass.states.get(sensor).attributes["closed_by"] == "not_running"
+        await http.post(webhook, json=video)  # it was only covered
+        assert hass.states.get(sensor).state == "playing"
+
+
+async def test_nuvio_and_browser(
     hass: HomeAssistant,
     setup,  # noqa: F811
     fake,  # noqa: F811
@@ -241,19 +334,15 @@ async def test_nuvio_browser_and_stremio(
     with pytest.raises(HomeAssistantError, match="no browser"):
         await play(hass, "search", "x", source="Internet")
 
-    # Stremio: opened, and typed when its search field opens; a newer search ends the waiting
-    with patch.object(coordinator.stremio, "enabled", True):
-        event = f"{TV}keyboardEventType"
-        fake.bodies[IME] = {event: "hideKeyboard"}
-        fake.commands.clear()
-        await play(hass, "search", "old", source="Stremio")
+    # Stremio cannot be told what to search
+    with (
+        patch.object(coordinator.stremio, "enabled", True),
+        pytest.raises(ServiceValidationError, match="called Stremio"),
+    ):
         await play(hass, "search", "Kolja", source="Stremio")
-        assert fake.commands == [(LAUNCH, {f"{TV}targetAppId": SAMSUNG_APP})]
-        fake.bodies[IME] = {event: "showKeyboard"}
-        await until(lambda: len(fake.commands) > 1)
-        await asyncio.sleep(0.1)
-        assert fake.commands[1:] == [(IME, {f"{TV}text": "Kolja"})]
 
+    show(fake, "org.tizen.other")
+    await until(lambda: coordinator.local.app_id == "org.tizen.other")
     for text, extra, message in (
         ("", {"source": "Nuvio TV"}, "nothing to search"),
         ("x", {"source": "Netflix"}, "no source called Netflix"),

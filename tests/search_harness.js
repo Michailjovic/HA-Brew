@@ -1,6 +1,6 @@
 // The two scripts for "YouTube for Tizen" together: a server like the app's own, and its page.
 const fs = require("fs"), http = require("http"), vm = require("vm");
-const [service, page] = process.argv.slice(2).map((file) => fs.readFileSync(file, "utf8").replaceAll("__HABREW_KEY__", "k"));
+const [service, page] = process.argv.slice(2).map((file) => fs.readFileSync(file, "utf8"));
 const out = { found: [] };
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 

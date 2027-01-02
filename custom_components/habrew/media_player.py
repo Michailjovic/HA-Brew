@@ -1,4 +1,4 @@
-"""Media player of a TV: what Nuvio or Stremio plays, where it is, and (Nuvio) pausing and going to another time."""
+"""Media player of a TV: what Nuvio, YouTube or Stremio plays, where it is, and (Nuvio, YouTube) pausing and going to another time."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from .coordinator import HabrewConfigEntry, HabrewCoordinator
 from .local_control import KEY_RX
 from .messages import messages_subentry
 from .platforms import tv_device_info
-from .playback import Playback
+from .playback import Playback, is_youtube
 from .search import TvSearch
 from .stremio import SAMSUNG_APP, webos_entity
 
@@ -136,6 +136,8 @@ class TvPlayer(MediaPlayerEntity):
     def media_content_type(self) -> MediaType | None:
         if self._app.title is None:
             return None
+        if (sid := self._shown()[0]) is not None and is_youtube(self._coordinator, sid):
+            return MediaType.VIDEO
         return MediaType.TVSHOW if self._episode() else MediaType.MOVIE
 
     @property

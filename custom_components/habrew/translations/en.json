@@ -272,7 +272,7 @@
       "message": "This package needs {os} {required} or newer; the TV runs {os} {current}."
     },
     "settings_missing": {
-      "message": "{app} needs its settings first. Open HA-Brew in the sidebar and press the pencil next to the app."
+      "message": "{app} needs its settings first. Open HA-Brew in the sidebar and click the app."
     },
     "settings_failed": {
       "message": "The settings could not be written into the package: {error}"
@@ -509,11 +509,11 @@
     },
     "certificate_expiring": {
       "title": "Certificate {certificate} expires soon",
-      "description": "The signing certificate **{certificate}** of {tv} expires on {date} ({days} days left). Installed apps keep running, but the TV may refuse updates signed with an expired certificate.\n\nCreate a new certificate (*HA-Brew → {tv} → Add certificate*) and select it for your apps in the HA-Brew panel (pencil icon). If the TV then refuses an update because of the author certificate, the panel offers to uninstall the app and install it again."
+      "description": "The signing certificate **{certificate}** of {tv} expires on {date} ({days} days left). Installed apps keep running, but the TV may refuse updates signed with an expired certificate.\n\nCreate a new certificate (*HA-Brew → {tv} → Add certificate*) and select it for your apps in the HA-Brew panel (click the app → Source and certificate). If the TV then refuses an update because of the author certificate, the panel offers to uninstall the app and install it again."
     },
     "certificate_expired": {
       "title": "Certificate {certificate} has expired",
-      "description": "The signing certificate **{certificate}** of {tv} expired on {date}. The TV may refuse updates signed with it.\n\nCreate a new certificate (*HA-Brew → {tv} → Add certificate*) and select it for your apps in the HA-Brew panel (pencil icon). If the TV then refuses an update because of the author certificate, the panel offers to uninstall the app and install it again."
+      "description": "The signing certificate **{certificate}** of {tv} expired on {date}. The TV may refuse updates signed with it.\n\nCreate a new certificate (*HA-Brew → {tv} → Add certificate*) and select it for your apps in the HA-Brew panel (click the app → Source and certificate). If the TV then refuses an update because of the author certificate, the panel offers to uninstall the app and install it again."
     },
     "stremio_signed_out": {
       "title": "Stremio is not connected any more",

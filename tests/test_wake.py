@@ -87,7 +87,9 @@ async def test_offline_without_wake(hass: HomeAssistant, tv, hass_ws_client, sdb
     )
     assert res["error"]["code"] == "tv_unreachable"
     overview = await _ws(client, {"type": "habrew/overview"})
-    assert overview["result"]["tvs"][0]["wake_method"] == "none"
+    shown = overview["result"]["tvs"][0]
+    assert (shown["wake_method"], shown["turns_off"]) == ("none", False)
+    assert shown["player"] is None and shown["local_control"] == {"enabled": False, "connected": False}
 
 
 async def test_wake_on_lan(hass: HomeAssistant, tv, hass_ws_client, sdbd) -> None:  # noqa: F811

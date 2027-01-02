@@ -72,7 +72,7 @@ Potřebujete bezplatný [účet Samsung](https://account.samsung.com) s e-mailov
 
 **Zpět v Home Assistantu:**
 
-7. Okno z kroku 4 pokračuje samo a za pár sekund skončí hlášením o úspěchu. Certifikát pak uvidíte u televize na stránce integrace a v panelu v záložce **Certifikáty**.
+7. Okno z kroku 4 pokračuje samo a za pár sekund skončí hlášením o úspěchu. Certifikát pak uvidíte u televize na stránce integrace a v panelu v nastavení televize (ozubené kolo).
 
 Když to trvá déle než 15 minut, okno vyprší. Začněte znovu od kroku 1, dostanete nový příkaz.
 
@@ -105,8 +105,8 @@ HA-Brew ukáže, komu certifikát patří a kdy vyprší. Certifikáty Samsung p
 
 Buď v **panelu HA-Brew** (postranní lišta):
 
-- Záložka **Televize** → **Další aplikace v televizi**: aplikace, které už v televizi jsou. **Převzít do správy** je přidá, pokud jsou v katalogu nebo jde o známou aplikaci (Nuvio TV).
-- Záložka **Katalog**: asi 200 komunitních aplikací. **Přidat do TV** → vyberte televizi a certifikát → případně *Rovnou nainstalovat*.
+- **Televize** → **Ostatní v televizi** pod aplikacemi: aplikace, které už v televizi jsou. **Převzít do správy** je přidá, pokud jsou v katalogu nebo jde o známou aplikaci (Nuvio TV).
+- **Katalog**: asi 200 komunitních aplikací. **Přidat do TV** → vyberte televizi a certifikát → případně *Rovnou nainstalovat*.
 - Některé aplikace (Haven, Immich TV, UniFi Cameras …) potřebují **nastavení**: adresu serveru, API klíč nebo token. Formulář si o ně řekne a HA-Brew je zapíše do balíčku před každou instalací. Hodnoty zůstávají v Home Assistantu.
 - **Přidat z GitHubu** na kartě televize: libovolný repozitář, který má v release soubory `.wgt`.
 
@@ -150,7 +150,7 @@ HA-Brew si jednou stáhne klíč Developer Mode a ověří ho. **Key Server** pa
 
 ### 3.4 Přidání aplikací
 
-- **Panel HA-Brew → Televize**: aplikace nainstalované přes Homebrew Channel jsou v sekci *Další aplikace v televizi*. **Převzít do správy** je přidá. Nuvio TV a YouTube AdFree jsou předvyplněné, stačí jedno kliknutí. Aktualizace se nainstaluje přes stávající aplikaci a data zůstanou.
+- **Panel HA-Brew → Televize**: aplikace nainstalované přes Homebrew Channel jsou pod *Ostatní v televizi*. **Převzít do správy** je přidá. Nuvio TV a YouTube AdFree jsou předvyplněné, stačí jedno kliknutí. Aktualizace se nainstaluje přes stávající aplikaci a data zůstanou.
 - Záložka **Katalog** → **LG**: [repozitář webOS Homebrew](https://repo.webosbrew.org). Aplikace označené *vyžaduje root* na televizi bez rootu nefungují.
 - **Další repozitáře**: na stránce integrace dejte u LG televize **Konfigurovat** a přidejte adresu `apps.json` ve formátu Homebrew Channel. Přidávejte jen repozitáře, kterým věříte.
 - **Přidat z GitHubu**: libovolný repozitář, který má v release soubory `.ipk`.
@@ -169,8 +169,8 @@ LG ukončí relaci Developer Mode po 1000 hodinách a televize pak **smaže vše
 ## 4. Běžné používání
 
 - Každá aplikace má entitu `update.<televize>_<aplikace>`. Nové verze se objeví v **Nastavení → Aktualizace** spolu s ostatními aktualizacemi Home Assistantu. **Instalovat** aplikaci aktualizuje.
-- Panel HA-Brew ukazuje všechny aplikace s nainstalovanou a dostupnou verzí a umí je instalovat, spouštět (▶) a odebírat.
-- **Tužka** u aplikace mění certifikát, repozitář, nastavení aplikace nebo **verzi**: aplikaci lze nechat na vybraném vydání z GitHubu nebo vrátit na předchozí nainstalovaný balíček. Změna certifikátu a nastavení se projeví po nové instalaci.
+- Panel HA-Brew ukazuje vaše aplikace a co čeká na aktualizaci, umí je instalovat, spouštět (▶) a odebírat.
+- **Klepnutím na aplikaci** změníte certifikát, repozitář, nastavení aplikace nebo **verzi**: aplikaci lze nechat na vybraném vydání z GitHubu nebo vrátit na předchozí nainstalovaný balíček. Změna certifikátu a nastavení se projeví po nové instalaci.
 - **Aktualizovat vše** a **Obnovit chybějící aplikace** (třeba po vypršení Developer Mode na LG) nainstalují víc aplikací po sobě.
 - Kliknutím na dostupnou verzi zobrazíte, co je nového.
 - Při odebrání aplikace (🗑) si vyberete **Jen přestat spravovat** (aplikace v televizi zůstane) nebo **Odinstalovat z TV**.
@@ -178,14 +178,14 @@ LG ukončí relaci Developer Mode po 1000 hodinách a televize pak **smaže vše
 - Televize Samsung mají senzor `sensor.<televize>_active_app` („Aktivní aplikace“): název aplikace z HA-Brew, která je na obrazovce, **Jiná aplikace** (Samsung Home, Netflix, HDMI …) nebo **Vypnuto**, když televize neodpovídá. Na novějších televizích (vyzkoušeno na Tizenu 9) pozná jen aplikace, které hlásí přehrávání. Atribut `running` vypisuje aplikace z HA-Brew, které běží na pozadí. U LG ukazuje aktuální aplikaci už vestavěná integrace LG webOS (zdroj přehrávače).
 - `media_player.<televize>` ukazuje, co hraje v Nuviu nebo Stremiu, i s pozicí. Nuvio umí z HA také pozastavit, pustit a přejít na jiný čas (kliknutím na lištu v kartě médií).
 - Stremio: pod televizemi klikni na **Připojit Stremio** a potvrď kód na stránce Stremia. Každé televizi přibude `sensor.<televize>_stremio_playback` a `image.<televize>_stremio_picture`. Samsung potřebuje HA-Brew Messages, LG integraci LG webOS TV v Home Assistantu.
-- Nuvio umí hlásit přehrávání (Samsung i LG): tužka u aplikace → **Hlásit přehrávání do Home Assistantu**, uložit a Nuvio znovu nainstalovat. Přibudou senzory `sensor.<televize>_nuvio_tv_playback` (vypnuto, nečinné, přehrává, pozastaveno), `sensor.<televize>_nuvio_tv_last_remote_use` (poslední použití ovladače) a `image.<televize>_nuvio_tv_picture` (široký obrázek filmu).
+- Nuvio umí hlásit přehrávání (Samsung i LG): v panelu klepněte na Nuvio → **Přehrávání** → **Uložit a nainstalovat**. Přibudou senzory `sensor.<televize>_nuvio_tv_playback` (vypnuto, nečinné, přehrává, pozastaveno), `sensor.<televize>_nuvio_tv_last_remote_use` (poslední použití ovladače) a `image.<televize>_nuvio_tv_picture` (široký obrázek filmu).
 
 ### Zprávy na obrazovce TV (Samsung)
 
 Home Assistant umí ukázat text na televizi přes cokoliv, co je zrovna na obrazovce. Stará se o to aplikace *HA-Brew Messages*, která je součástí HA-Brew.
 
 1. Potřebujete certifikát Samsung úrovně **Partner** (část 2.3). Potřebuje ho jen tato aplikace, ostatní si můžou nechat svůj.
-2. Panel → **Televize** → **Zprávy na obrazovce TV** → vyberte certifikát, zaškrtněte **Rovnou nainstalovat** → **Přidat**. Aplikace se na chvíli otevře a zase zavře, tím se spustí služba na pozadí.
+2. Panel → vaše televize → **Přidat aplikaci** → **Zprávy na obrazovce** → vyberte certifikát, zaškrtněte **Rovnou nainstalovat** → **Přidat**. Aplikace se na chvíli otevře a zase zavře, tím se spustí služba na pozadí.
 3. Ikonou zprávy u aplikace pošlete zkušební zprávu.
 
 V automatizacích použijte akci `notify.ha_brew_<televize>`:
@@ -206,7 +206,7 @@ nebo entitu `notify.<televize>_messages` s akcí `notify.send_message`. Když je
 *HA-Brew Messages* umí po zapnutí televize také otevřít aplikaci, třeba launcher nebo dashboard Home Assistantu. Televize to udělá sama, bez Home Assistantu.
 
 1. Nainstalujte nebo aktualizujte *HA-Brew Messages* na verzi 1.1.0 nebo novější.
-2. Tužka u této aplikace → **Po zapnutí TV otevřít** → vyberte aplikaci → uložte. Nebo použijte entitu `select.<televize>_app_opened_at_power_on` („Aplikace po zapnutí TV“). Když je televize vypnutá, dozví se o volbě při nejbližším zapnutí a použije ji až při dalším.
+2. Panel → ozubené kolo u televize → **Po zapnutí televize otevřít** → vyberte aplikaci. Nebo použijte entitu `select.<televize>_app_opened_at_power_on` („Aplikace po zapnutí TV“). Když je televize vypnutá, dozví se o volbě při nejbližším zapnutí a použije ji až při dalším.
 3. Televizi vypněte, počkejte aspoň 20 sekund a zapněte ji.
 4. Pokud stejnou aplikaci spouští automatizace, vypněte ji, až tohle bude fungovat.
 
@@ -242,12 +242,12 @@ HA-Brew pak na televizi čeká až 60 sekund.
 | Hláška | Příčina a řešení |
 |---|---|
 | Author certificate not match (Samsung) | Aplikace byla nainstalována jiným certifikátem. Přidejte ten certifikát (část 2.3). Pokud ho nemáte, panel nabídne **Odinstalovat a nainstalovat znovu**; aplikace přijde o svá data (přihlášení, nastavení). |
-| Certifikát / podpis odmítnut (Samsung) | Špatný nebo prošlý certifikát. Zkontrolujte platnost v záložce *Certifikáty* v panelu. |
+| Certifikát / podpis odmítnut (Samsung) | Špatný nebo prošlý certifikát. Zkontrolujte platnost v panelu v nastavení televize (ozubené kolo). |
 | Vytvoření certifikátu: účet Samsung nemá e-mail | Doplňte ho v [profilu účtu Samsung](https://account.samsung.com/membership/getProfileInfo.do) a začněte znovu. |
 | Vytvoření certifikátu: příliš mnoho požadavků | Samsung omezuje, jak často lze certifikáty vydávat. Zkuste to za hodinu. |
 | Vytvoření certifikátu: dialog pořád čeká | Příkaz musí běžet na počítači ve stejné síti jako Home Assistant a přihlášení v otevřeném prohlížeči je potřeba dokončit. Windows: když se okno hned zavřelo, je obsazený port 4794 (Tizen Studio). |
 | Tento balíček vyžaduje Tizen X nebo novější | Aplikace vaši verzi Tizenu nepodporuje. |
-| Aplikace nejdřív potřebuje vyplnit nastavení | Klikněte u aplikace na tužku a vyplňte nastavení (adresa serveru, klíč …). |
+| Aplikace nejdřív potřebuje vyplnit nastavení | Klepněte v panelu na aplikaci a vyplňte nastavení (adresa serveru, klíč …). |
 | Televize nehlásí novou verzi | Televize balíček přijala, ale nechala starou verzi. Zkuste to znovu; pokud se to opakuje, aplikaci odinstalujte a nainstalujte znovu. |
 | Televize není dostupná | Televize je vypnutá a není nastavené probuzení, Developer Mode je vypnutý nebo (Samsung) se změnila Host PC IP. |
 | Televize aplikaci neodinstalovala | Některé televize Samsung od roku 2021 příkaz k odinstalaci ignorují. Odstraňte aplikaci přímo v televizi: *Aplikace* → vyberte ji → *Odstranit*. |

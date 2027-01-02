@@ -1,41 +1,49 @@
-"""Adds searching from Home Assistant to "YouTube for Tizen" (SushyDev/tizen-youtube) before it is signed.
+"""Adds to "YouTube for Tizen" (SushyDev/tizen-youtube), before it is signed, what Home Assistant needs from it.
 
-The app runs in Samsung's YouTube engine, which has no text fields the TV could type into. It brings a small server
-that passes the YouTube page on and adds its own script to it, so both get a few lines more: the server takes a
-text from Home Assistant, the page picks it up and opens YouTube's search with it. Nothing else changes.
+The app runs in Samsung's YouTube engine, which has no text fields the TV could type into and tells nobody what it
+plays. It brings a small server that passes the YouTube page on and adds its own script to it, so both get a few lines
+more. The server takes a text from Home Assistant, the page opens YouTube's search with it. The page says what it plays
+and the server passes that on. Nothing else changes.
 """
 
 from __future__ import annotations
 
 import io
+import json
 import zipfile
 from pathlib import Path
 
+from .playback import playback_script
+
 PORT = 8099
-KEY = "__HABREW_KEY__"
-ADDITIONS = {  # file of the package: what is added at its end
-    "service/dist/index.js": "habrew-youtube-service.js",
-    "service/dist/assets/userScript.js": "habrew-youtube-page.js",
-}
+KEY, URL = "__HABREW_KEY__", '"__HABREW_URL__"'
+SERVICE, PAGE = "service/dist/index.js", "service/dist/assets/userScript.js"
 
 
 def search_url(host: str, key: str, action: str) -> str:
     return f"http://{host}:{PORT}/__habrew/{key}/{action}"
 
 
-def inject_search(wgt: bytes, key: str) -> bytes:
-    """Return the package with the search. ValueError = the package looks different."""
+def _script(name: str) -> str:
+    return Path(__file__).with_name(name).read_text(encoding="utf-8")
+
+
+def inject_youtube(wgt: bytes, key: str, *, search: bool, report_to: str | None) -> bytes:
+    """Return the package with the search and/or the playback reports. ValueError = the package looks different."""
+    page = ""
+    if search:
+        page += _script("habrew-youtube-page.js")
+    if report_to:
+        page += _script("habrew-youtube-player.js") + playback_script(f"/__habrew/{key}/report").decode()
+    additions = {SERVICE: _script("habrew-youtube-service.js").replace(URL, json.dumps(report_to or "")), PAGE: page}
     out = io.BytesIO()
     with (
         zipfile.ZipFile(io.BytesIO(wgt)) as src,
         zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as dst,
     ):
-        if missing := ADDITIONS.keys() - set(src.namelist()):
-            raise ValueError(f"The package has no {', '.join(sorted(missing))}, so searching cannot be added")
+        if missing := additions.keys() - set(src.namelist()):
+            raise ValueError(f"The package has no {', '.join(sorted(missing))}, so nothing can be added to it")
         for info in src.infolist():
-            data = src.read(info)
-            if (addition := ADDITIONS.get(info.filename)) is not None:
-                script = Path(__file__).with_name(addition).read_text(encoding="utf-8")
-                data += script.replace(KEY, key).encode()
+            data = src.read(info) + additions.get(info.filename, "").replace(KEY, key).encode()
             dst.writestr(info, data, compress_type=info.compress_type)
     return out.getvalue()

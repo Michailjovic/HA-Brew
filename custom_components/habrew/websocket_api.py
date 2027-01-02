@@ -42,15 +42,15 @@ from .const import (
     SOURCE_MESSAGES,
     SUBENTRY_APP,
     SUBENTRY_CERTIFICATE,
+    VERSION,
 )
 from .coordinator import KEEP, HabrewConfigEntry, HabrewCoordinator, get_catalog_client, get_github_client
 from .drivers.tizen import UserSettingsError, validate_settings
 from .github import GitHubError, NoMatchingAsset
 from .platforms import SPECS, is_tv, spec_for, tv_entries
-from .playback import playback_supported
+from .playback import is_youtube, playback_supported
 from .presets import preset_for_package
-from .search import search_supported
-from .stremio import StremioError, get_account, missing
+from .stremio import StremioError, get_account, missing, webos_entity
 
 _LOGGER = logging.getLogger(__name__)
 CATALOG_PATIENCE = 3  # seconds the overview waits for a catalog that was never loaded
@@ -159,6 +159,31 @@ def _serialize_devmode(coordinator: HabrewCoordinator | None) -> dict[str, Any] 
     }
 
 
+def _serialize_power(hass: HomeAssistant, coordinator: HabrewCoordinator | None) -> dict[str, Any]:
+    """Whether the TV is on, and the entities that tell it live and turn it on and off."""
+    if coordinator is None:
+        return {"on": False, "player": None, "screen": None, "local_control": None, "turns_off": False}
+    ent_reg, entry_id, local = er.async_get(hass), coordinator.config_entry.entry_id, coordinator.local
+    player = screen = None
+    if coordinator.is_webos:
+        player = webos_entity(hass, coordinator)
+    elif local.enabled:
+        player = ent_reg.async_get_entity_id("media_player", DOMAIN, f"{entry_id}_player")
+        screen = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{entry_id}_local_on_screen")
+    else:
+        screen = ent_reg.async_get_entity_id("sensor", DOMAIN, f"{entry_id}_active_app")
+    polled = coordinator.active_apps.data if coordinator.active_apps and coordinator.active_apps.answers else None
+    return {
+        "on": polled.reachable if polled else coordinator.data.reachable,
+        "player": player,
+        "screen": screen,
+        "local_control": None
+        if coordinator.is_webos
+        else {"enabled": local.enabled, "connected": local.enabled and local.connected},
+        "turns_off": coordinator.turn_off_entity is not None,
+    }
+
+
 def _serialize_entry(hass: HomeAssistant, entry: HabrewConfigEntry, catalog: Catalog | None) -> dict[str, Any]:
     ent_reg = er.async_get(hass)
     spec = spec_for(entry.data)
@@ -214,7 +239,7 @@ def _serialize_entry(hass: HomeAssistant, entry: HabrewConfigEntry, catalog: Cat
                 "playback": bool(sub.data.get(CONF_PLAYBACK)),
                 "playback_supported": bool(coordinator and playback_supported(coordinator, sid)),
                 "search": bool(sub.data.get(CONF_SEARCH)),
-                "search_supported": bool(coordinator and search_supported(coordinator, sid)),
+                "search_supported": bool(coordinator and is_youtube(coordinator, sid)),
                 "power_on_app": coordinator.power_on_app
                 if coordinator and sub.data.get(CONF_SOURCE) == SOURCE_MESSAGES
                 else None,
@@ -280,6 +305,7 @@ def _serialize_entry(hass: HomeAssistant, entry: HabrewConfigEntry, catalog: Cat
         "last_update_success": bool(coordinator and coordinator.last_update_success),
         "wake_method": coordinator.wake_method if coordinator else "none",
         "stremio_missing": missing(hass, coordinator) if coordinator else None,
+        **_serialize_power(hass, coordinator),
         "certificates": certificates,
         "apps": apps,
         "tv_apps": tv_apps,
@@ -324,6 +350,7 @@ async def ws_overview(hass: HomeAssistant, connection: websocket_api.ActiveConne
         {
             "tvs": [_serialize_entry(hass, e, catalogs[spec_for(e.data).key]) for e in entries],
             "stremio": {"connected": get_account(hass).connected},
+            "version": VERSION,
         },
     )
 
@@ -502,7 +529,7 @@ async def ws_app_update(hass: HomeAssistant, connection: websocket_api.ActiveCon
         if "search" in msg:
             data.pop(CONF_SEARCH, None)
             if msg["search"]:
-                if not search_supported(coordinator, sub.subentry_id):
+                if not is_youtube(coordinator, sub.subentry_id):
                     raise _InputError("search_unsupported", "Searching cannot be added to this app")
                 data[CONF_SEARCH] = True
         if {"power_on_app", "return_to_app"} & msg.keys():

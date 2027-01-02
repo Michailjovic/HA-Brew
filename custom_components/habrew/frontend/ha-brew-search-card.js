@@ -16,7 +16,6 @@ const SEARCH_STRINGS = {
     clear: "Clear",
     in: "Search in {app}",
     none: "No TV to search on. It needs a Samsung TV with local control: Settings → Devices & services → HA-Brew → Configure → Local control.",
-    stremio: "Stremio is open. Go to its search field on the TV and the text types itself.",
     error: "Error",
   },
   cs: {
@@ -30,11 +29,10 @@ const SEARCH_STRINGS = {
     clear: "Smazat",
     in: "Hledat v {app}",
     none: "Není na čem hledat. Je potřeba televize Samsung s místním ovládáním: Nastavení → Zařízení a služby → HA-Brew → Nastavit → Místní ovládání.",
-    stremio: "Stremio je otevřené. Přejdi na televizi do jeho vyhledávání a text se napíše sám.",
     error: "Chyba",
   },
 };
-const SEARCH_ICONS = { youtube: "mdi:youtube", nuvio: "mdi:movie-search", stremio: "mdi:movie-open-play", browser: "mdi:web" };
+const SEARCH_ICONS = { youtube: "mdi:youtube", nuvio: "mdi:movie-search", browser: "mdi:web" };
 const SEARCH_LAST = "ha-brew-search-last"; // the app used last, in this browser
 
 const searchLang = (hass) => ((hass?.language || document.documentElement.lang || "en").startsWith("cs") ? "cs" : "en");
@@ -196,7 +194,6 @@ class HaBrewSearchCard extends HTMLElement {
         media_content_id: text,
         extra: { source: name },
       });
-      if (app.kind === "stremio") note.textContent = searchText(this._hass, "stremio");
     } catch (err) {
       const message = `${searchText(this._hass, "error")}: ${err.message || err}`;
       this.dispatchEvent(new CustomEvent("hass-notification", { detail: { message }, bubbles: true, composed: true }));

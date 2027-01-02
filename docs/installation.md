@@ -72,7 +72,7 @@ You need a free [Samsung account](https://account.samsung.com) with an e-mail ad
 
 **Back in Home Assistant:**
 
-7. The window from step 4 continues on its own and after a few seconds closes with a success message. The certificate now appears under the TV on the integration page and in the panel under **Certificates**.
+7. The window from step 4 continues on its own and after a few seconds closes with a success message. The certificate now appears under the TV on the integration page and in the panel under the settings of the TV (cog).
 
 If you take longer than 15 minutes, the window times out. Start again at step 1 and you get a new command.
 
@@ -105,8 +105,8 @@ HA-Brew shows who the certificate belongs to and when it expires. Samsung certif
 
 Either in the **HA-Brew panel** (sidebar):
 
-- **TVs** tab → **Other apps on the TV**: apps that are already installed. **Take over** adds one if it is in the catalog or a known app (Nuvio TV).
-- **Catalog** tab: about 200 community apps. **Add to TV** → choose the TV and the certificate → optionally *Install right away*.
+- **TVs** → **Others on the TV** below your apps: apps that are already installed. **Take over** adds one if it is in the catalog or a known app (Nuvio TV).
+- **Catalog**: about 200 community apps. **Add to TV** → choose the TV and the certificate → optionally *Install right away*.
 - Some apps (Haven, Immich TV, UniFi Cameras …) need **settings**: a server address, API key or token. The form asks for them, and HA-Brew writes them into the package before every install. The values stay in Home Assistant.
 - **Add from GitHub** on the TV card: any repository with `.wgt` files in its releases.
 
@@ -150,7 +150,7 @@ HA-Brew downloads the Developer Mode key once and checks it. You can switch **Ke
 
 ### 3.4 Add apps
 
-- **HA-Brew panel → TVs**: apps installed through Homebrew Channel are listed under *Other apps on the TV*. **Take over** adds them. Nuvio TV and YouTube AdFree are set up with one click. Updates install over the existing app and keep its data.
+- **HA-Brew panel → TVs**: apps installed through Homebrew Channel are listed under *Others on the TV*. **Take over** adds them. Nuvio TV and YouTube AdFree are set up with one click. Updates install over the existing app and keep its data.
 - **Catalog** tab → **LG**: the [webOS Homebrew repository](https://repo.webosbrew.org). Apps marked *needs root* do not work on a TV without root.
 - **Additional repositories**: on the integration page choose **Configure** for the LG TV and add the address of an `apps.json` in Homebrew Channel format. Add only repositories you trust.
 - **Add from GitHub**: any repository with `.ipk` files in its releases.
@@ -169,8 +169,8 @@ LG ends the Developer Mode session after 1000 hours, and the TV then **removes e
 ## 4. Everyday use
 
 - Each app has an entity `update.<tv>_<app>`. New versions show up under **Settings → Updates** together with your other Home Assistant updates. **Install** updates the app.
-- The HA-Brew panel shows all apps with the installed and the available version, and lets you install, launch (▶) and remove them.
-- The **pencil** next to an app changes its certificate, repository, settings or **version**: keep a chosen GitHub release, or go back to the previously installed package. A changed certificate or setting takes effect after installing the app again.
+- The HA-Brew panel shows your apps and what waits for an update, and lets you install, start (▶) and remove them.
+- **Click an app** to change its certificate, repository, settings or **version**: keep a chosen GitHub release, or go back to the previously installed package. A changed certificate or setting takes effect after installing the app again.
 - **Update all** and **Restore missing apps** (e.g. after LG Developer Mode expired) install several apps one after another.
 - Click the available version to see what is new.
 - Removing an app (🗑) offers **Only stop managing** (the app stays on the TV) or **Uninstall from TV**.
@@ -178,14 +178,14 @@ LG ends the Developer Mode session after 1000 hours, and the TV then **removes e
 - Samsung TVs have `sensor.<tv>_active_app`: the name of the HA-Brew app on screen, **Other app** (Samsung Home, Netflix, HDMI …) or **Off** when the TV does not answer. On newer TVs (seen on Tizen 9) only apps that report playback are recognized. The attribute `running` lists HA-Brew apps running in the background. On LG the built-in LG webOS integration already shows the current app (media player source).
 - `media_player.<tv>` shows what Nuvio or Stremio plays with its position. Nuvio also takes pause, play and another time (click the progress bar of a media card).
 - Stremio: below your TVs press **Connect Stremio** and confirm the code on Stremio's page. Adds `sensor.<tv>_stremio_playback` and `image.<tv>_stremio_picture` to every TV. A Samsung needs HA-Brew Messages, an LG needs Home Assistant's LG webOS TV integration.
-- Nuvio can report playback (Samsung and LG): pencil icon → **Report playback to Home Assistant**, save, install Nuvio again. Adds `sensor.<tv>_nuvio_tv_playback`, `sensor.<tv>_nuvio_tv_last_remote_use` and `image.<tv>_nuvio_tv_picture` (wide picture of the film).
+- Nuvio can report playback (Samsung and LG): click Nuvio in the panel → **Playback** → **Save and install**. Adds `sensor.<tv>_nuvio_tv_playback`, `sensor.<tv>_nuvio_tv_last_remote_use` and `image.<tv>_nuvio_tv_picture` (wide picture of the film).
 
 ### Messages on the TV screen (Samsung)
 
 Home Assistant can show a text on the TV, over whatever is on screen. The app *HA-Brew Messages*, which comes with HA-Brew, does it.
 
 1. You need a Samsung certificate with the **Partner** privilege level (part 2.3). Only this app needs it, the others can keep theirs.
-2. Panel → **TVs** → **Messages on the TV screen** → choose the certificate, tick **Install right away** → **Add**. The app opens for a moment and closes again; that starts the service in the background.
+2. Panel → your TV → **Add an app** → **Messages on the screen** → choose the certificate, tick **Install right away** → **Add**. The app opens for a moment and closes again; that starts the service in the background.
 3. Press the message icon next to the app to send a test message.
 
 In automations use the action `notify.ha_brew_<tv>`:
@@ -206,7 +206,7 @@ or the entity `notify.<tv>_messages` with `notify.send_message`. The action fail
 *HA-Brew Messages* can also open an app when the TV turns on, for example a launcher or a Home Assistant dashboard. The TV does it by itself, without Home Assistant.
 
 1. Install or update *HA-Brew Messages* to version 1.1.0 or newer.
-2. Pencil icon next to it → **Open when the TV turns on** → choose the app → **Save changes**. Or use the entity `select.<tv>_app_opened_at_power_on`. If the TV is off, it learns the choice the next time it turns on and uses it from the time after that.
+2. Panel → the cog next to your TV → **Open when the TV turns on** → choose the app. Or use the entity `select.<tv>_app_opened_at_power_on`. If the TV is off, it learns the choice the next time it turns on and uses it from the time after that.
 3. Turn the TV off, wait at least 20 seconds and turn it on again.
 4. If you have an automation that starts the same app, turn it off once this works.
 
@@ -242,12 +242,12 @@ HA-Brew then waits up to 60 seconds for the TV.
 | Message | Cause and fix |
 |---|---|
 | Author certificate not match (Samsung) | The app was installed with another certificate. Add that certificate (part 2.3). If you do not have it, the panel offers **Uninstall and install again**; the app loses its data (logins, settings). |
-| Certificate / signature refused (Samsung) | Wrong or expired certificate. Check the expiry in the panel's *Certificates* tab. |
+| Certificate / signature refused (Samsung) | Wrong or expired certificate. Check the expiry in the panel, in the settings of the TV (cog). |
 | Creating a certificate: Samsung account has no e-mail address | Add one in your [Samsung account profile](https://account.samsung.com/membership/getProfileInfo.do) and start again. |
 | Creating a certificate: too many requests | Samsung limits how often certificates can be issued. Try again in an hour. |
 | Creating a certificate: the dialog keeps waiting | The command must run on a computer in the same network as Home Assistant, and you must finish the sign-in in the browser it opened. Windows: if the window closed at once, port 4794 is busy (Tizen Studio). |
 | This package needs Tizen X or newer | The app does not support your TV's Tizen version. |
-| The app needs its settings first | Press the pencil next to the app and fill in the settings (server address, key …). |
+| The app needs its settings first | Click the app in the panel and fill in the settings (server address, key …). |
 | The TV does not report the new version | The TV accepted the package but kept the old version. Try again; if it repeats, uninstall the app and install it again. |
 | TV not reachable | TV off and no wake-up method set, Developer Mode off, or (Samsung) the Host PC IP was changed. |
 | The TV did not remove the app | Some Samsung TVs from 2021 on ignore uninstall commands. Remove the app on the TV: *Apps* → select it → *Delete*. |

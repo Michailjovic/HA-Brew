@@ -27,6 +27,7 @@
   var HOLD = 10000; // after a jump the player still says the old position for a while
 
   var nav = window.navigator;
+  var source = window.habrewSource || null; // an app that says itself what it plays and takes commands (YouTube)
   var sent = null; // last report Home Assistant confirmed
   var sentAt = 0;
   var keyAt = 0; // last key press not confirmed yet (0 = none)
@@ -120,6 +121,7 @@
   }
 
   function read() {
+    if (source) return source.read();
     var session = nav.mediaSession || {};
     var state = session.playbackState;
     var active = state === "playing" || state === "paused";
@@ -187,8 +189,8 @@
 
   // Home Assistant answers this request as soon as it has a command, or with nothing after a while.
   function wait() {
-    if (!sent) return;
-    var controls = typeof handlers.seekto === "function" && sent.state !== "idle";
+    if (!sent || (source && !waiting && sent.state === "idle")) return; // YouTube needs the connection itself
+    var controls = (source || typeof handlers.seekto === "function") && sent.state !== "idle";
     if (waiting) {
       if (waitingControls || !controls) return;
       waiting.abort(); // a film has started: say so at once
@@ -217,7 +219,7 @@
       waiting = null;
       waitFailedAt = now();
     };
-    xhr.send(JSON.stringify({ wait: true, controls: controls, search: true }));
+    xhr.send(JSON.stringify({ wait: true, controls: !!controls, search: !source }));
   }
 
   // The search screen of Nuvio: opened by its menu item, else the way the browser's Back opens a screen.
@@ -247,6 +249,7 @@
   }
 
   function perform(command) {
+    if (source) return void source.perform(command);
     if (command.command === "search") {
       if (typeof command.text === "string") search(command.text);
       return;

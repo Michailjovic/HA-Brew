@@ -18,6 +18,7 @@ const CARD_STRINGS = {
     installing: "Installing {p} %",
     missing: "missing on the TV",
     playing: "on screen",
+    panel: "Open HA-Brew",
     error: "Error",
     device: "TV",
     title: "Title",
@@ -38,6 +39,7 @@ const CARD_STRINGS = {
     installing: "Instaluji {p} %",
     missing: "v TV chybí",
     playing: "na obrazovce",
+    panel: "Otevřít HA-Brew",
     error: "Chyba",
     device: "Televize",
     title: "Nadpis",
@@ -159,6 +161,7 @@ class HaBrewCard extends HTMLElement {
       <header><span class="dot ${tv.reachable ? "on" : ""}"></span><span class="tv">${escHtml(tv.name)}</span>
         <span class="state">${t(tv.reachable ? "on" : "off")}</span>
         ${this._config.show_updates && updates.length > 1 ? `<button class="all" data-update="${escHtml(updates.map((a) => a.entity).join(","))}">${t("update_all", { n: updates.length })}</button>` : ""}
+        ${this._hass.user?.is_admin ? `<a class="panel" href="/ha-brew" title="${t("panel")}" aria-label="${t("panel")}"><ha-icon icon="mdi:cog-outline"></ha-icon></a>` : ""}
       </header>
       ${tv.apps.length ? `<div class="apps">${tv.apps.map((a) => this._app(tv, a, t)).join("")}</div>` : `<div class="empty">${t("no_apps")}</div>`}
     </section>`;
@@ -184,6 +187,13 @@ class HaBrewCard extends HTMLElement {
   }
 
   async _onClick(ev) {
+    const link = ev.target.closest("a.panel");
+    if (link && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey) {
+      ev.preventDefault(); // without loading Home Assistant again
+      history.pushState(null, "", link.getAttribute("href"));
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+      return;
+    }
     const el = ev.target.closest("[data-launch],[data-update]");
     if (!el) return;
     try {
@@ -208,6 +218,7 @@ header { display: flex; align-items: center; gap: 8px; min-height: 36px; }
 .state { color: var(--secondary-text-color); font-size: 12px; margin-right: auto; }
 .all { border: none; border-radius: 16px; padding: 6px 12px; cursor: pointer; font: inherit; font-size: 13px;
   background: var(--primary-color); color: var(--text-primary-color, #fff); }
+.panel { flex: none; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; color: var(--secondary-text-color); --mdc-icon-size: 20px; }
 .apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 6px; }
 .app { position: relative; display: flex; align-items: center; border-radius: 12px; overflow: hidden; background: var(--secondary-background-color); }
 .app.active { box-shadow: inset 0 0 0 2px var(--primary-color); }

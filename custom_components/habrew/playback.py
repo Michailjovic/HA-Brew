@@ -3,6 +3,8 @@
 A TV does not tell anyone what an app is playing. For apps in ``PLAYBACK_PACKAGES`` HA-Brew
 can add a small script to the package; it reports to a webhook of Home Assistant (local network only). While
 something plays, the script also keeps a request open that is answered with a command: play, pause, go to a time.
+
+YouTube is told apart (``is_youtube``): its video has a picture of its own, and no film is looked up by its title.
 """
 
 from __future__ import annotations
@@ -26,7 +28,7 @@ from homeassistant.helpers.network import NoURLAvailableError
 from homeassistant.util import dt as dt_util
 
 from .artwork import Artwork, ArtworkFinder
-from .const import CONF_PLAYBACK, DOMAIN, PLAYBACK_PACKAGES, PLAYBACK_TIMEOUT
+from .const import CONF_PLAYBACK, DOMAIN, PLAYBACK_PACKAGES, PLAYBACK_TIMEOUT, YOUTUBE_PACKAGES
 from .samsung_login import base_url
 
 if TYPE_CHECKING:
@@ -119,6 +121,7 @@ class PlaybackReceiver:
         self._registered: list[str] = []
         self._listeners: list[CALLBACK_TYPE] = []
         self._finder = ArtworkFinder(hass)
+        self._shown: str | None = None  # app on screen as local control said last
         self._waiting: dict[str, asyncio.Future[dict[str, Any]]] = {}  # open request of the app
         self._commands: dict[str, tuple[float, dict[str, Any]]] = {}  # sent before the app asked
         self._searches: dict[str, tuple[str, asyncio.Event]] = {}  # text for an app, and that it took it
@@ -200,7 +203,7 @@ class PlaybackReceiver:
         app.poster = _url(report.get("poster"))
         if (app.title, app.detail, app.poster) != before:
             app.artwork = None
-            if app.title:
+            if app.title and not is_youtube(self.coordinator, sid):
                 self.coordinator.config_entry.async_create_background_task(
                     self.hass, self._async_find_artwork(app), f"{DOMAIN} artwork"
                 )
@@ -321,6 +324,19 @@ class PlaybackReceiver:
         elif app.seen_running and app.reported_at < started:
             self._closed(app, "not_running")
 
+    @callback
+    def async_shown(self) -> None:
+        """Local control said what is on screen: YouTube cannot always say itself that it was left."""
+        local = self.coordinator.local
+        if not local.connected and local.power is not False:
+            return
+        left, self._shown = self._shown, local.app_id
+        if left is None or left == self._shown:
+            return
+        for sid, app in self.apps.items():
+            if app.state in ON_SCREEN and self.coordinator.app_id(sid) == left and is_youtube(self.coordinator, sid):
+                self._closed(app, "not_running")
+
     def on_screen(self, since: float = 0.0) -> str | None:
         """The app that reports it is on screen (last report after ``since``)."""
         active = [
@@ -347,9 +363,15 @@ class PlaybackReceiver:
         app.cancel_timeout = async_call_later(self.hass, PLAYBACK_TIMEOUT, expired)
 
 
+def is_youtube(coordinator: HabrewCoordinator, subentry_id: str) -> bool:
+    """YouTube for Tizen: searching and playback reports are added to it in its own way."""
+    release = coordinator.data.releases.get(subentry_id)
+    return release is not None and release.package_id in YOUTUBE_PACKAGES
+
+
 def playback_supported(coordinator: HabrewCoordinator, subentry_id: str) -> bool:
     release = coordinator.data.releases.get(subentry_id)
-    return release is not None and release.package_id in PLAYBACK_PACKAGES
+    return release is not None and release.package_id in (*PLAYBACK_PACKAGES, *YOUTUBE_PACKAGES)
 
 
 def playback_url(hass: HomeAssistant, webhook_id: str) -> str:

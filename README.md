@@ -94,7 +94,7 @@ Samsung TVs only run signed apps. HA-Brew creates the certificate for you throug
 
 **Back in Home Assistant:**
 
-7. The window from step 4 continues on its own and after a few seconds closes with a success message. The certificate now appears under the TV on the integration page and in the panel under **Certificates**.
+7. The window from step 4 continues on its own and after a few seconds closes with a success message. The certificate now appears under the TV on the integration page and in the panel under the settings of the TV (cog).
 
 If you take longer than 15 minutes, the window times out. Start again at step 1 and you get a new command.
 
@@ -134,11 +134,11 @@ Paste the path into the address bar of Windows Explorer to open the folder.
 
 **From the catalog (easiest):**
 
-1. Open **HA-Brew** in the sidebar → **Catalog**.
+1. Open **HA-Brew** in the sidebar → **Catalog** (or **Add an app** under your TV).
 2. Find the app (search, category, *Root* filter), press **Add to TV** and choose your TV (and on Samsung the certificate).
 3. Press **Install**. The app appears on the TV.
 
-**From any GitHub repository:** in the panel **TVs → Add from GitHub**, enter the repository (e.g. `NuvioMedia/NuvioTVSmart`) and the release file pattern (`\.wgt$`).
+**From any GitHub repository:** in the panel under your TV **Add an app → Add from GitHub**, enter the repository (e.g. `NuvioMedia/NuvioTVSmart`) and the release file pattern (`\.wgt$`).
 
 **Apps with settings:** some apps (Haven, Immich TV, UniFi Cameras …) need a server address, API key or token. The form asks for them, and HA-Brew writes them into the package before every install. The values stay in your Home Assistant.
 
@@ -149,18 +149,20 @@ Each app now has:
 
 Samsung TVs also get `sensor.<tv>_active_app`: the name of the HA-Brew app that is on screen, **Other app** when something else is (Samsung Home, Netflix, HDMI …), or **Off** when the TV does not answer. The attribute `running` lists HA-Brew apps running in the background. Newer TVs (seen on Tizen 9) do not say which app is on screen; there the sensor recognizes only apps that report playback (see below), everything else is **Other app**. Use it in automations, e.g. *when Nuvio is on screen, dim the lights*. (LG: the built-in LG webOS integration already shows the current app as the media player's source.)
 
-**What is Nuvio playing?** TVs do not report it. For Nuvio (Samsung and LG), HA-Brew can add a small script to the package: click the pencil next to Nuvio, tick **Report playback to Home Assistant**, save and install Nuvio again. You get `sensor.<tv>_nuvio_tv_playback` (off / idle / playing / paused, attributes `title` and `detail`), `sensor.<tv>_nuvio_tv_last_remote_use` and `image.<tv>_nuvio_tv_picture`, a wide picture (16:9) of the film or series for your dashboard. The script sends the state, the title, the position and the time of the last key press to your Home Assistant in the local network, never which key it was. To find the picture, Home Assistant asks Cinemeta and metahub, the public servers of Stremio, for the film; nothing else is sent there. The TV must reach Home Assistant at its local address (*Settings → System → Network*).
+**What is Nuvio playing?** TVs do not report it. For Nuvio (Samsung and LG), HA-Brew can add a small script to the package: click Nuvio in the panel, turn on **Playback** and press **Save and install**. You get `sensor.<tv>_nuvio_tv_playback` (off / idle / playing / paused, attributes `title` and `detail`), `sensor.<tv>_nuvio_tv_last_remote_use` and `image.<tv>_nuvio_tv_picture`, a wide picture (16:9) of the film or series for your dashboard. The script sends the state, the title, the position and the time of the last key press to your Home Assistant in the local network, never which key it was. To find the picture, Home Assistant asks Cinemeta and metahub, the public servers of Stremio, for the film; nothing else is sent there. The TV must reach Home Assistant at its local address (*Settings → System → Network*).
 
-**What is Stremio playing?** Stremio comes from the TV's store, so no script can be added to it. Instead HA-Brew reads the library of your Stremio account, where Stremio notes what you are watching. In the panel, below your TVs, press **Connect Stremio** and confirm the code on Stremio's page; HA-Brew never sees your password. Every TV then gets `sensor.<tv>_stremio_playback` and `image.<tv>_stremio_picture`. Whether it plays comes from the TV itself: a Samsung needs HA-Brew Messages (see 3.5), an LG needs Home Assistant's *LG webOS TV* integration. The title appears a few seconds after the start, right after another film up to 3 minutes later. Several TVs with one account may play different films: each keeps its own from the start until the end.
+**What is YouTube playing?** *YouTube for Tizen* (Samsung) has the same switch. `sensor.<tv>_youtube_for_tizen_playback` is *playing*, *paused*, *idle* (menus, or the video has ended) or *off*. Shorts count as playing, previews in the menus do not. An advert has no position.
 
-**Position, pause, another time.** A TV with playback reporting or Stremio also gets `media_player.<tv>` with the title, the picture, the position and the length, so Home Assistant's media cards show a progress bar. In Nuvio you can click it to go to another time, and pause or play. Stremio only shows its position, counted from what it writes to your account about every 3 minutes, and takes no commands. The entity does not turn the TV on or off.
+**What is Stremio playing?** Stremio comes from the TV's store, so no script can be added to it. Instead HA-Brew reads the library of your Stremio account, where Stremio notes what you are watching. In the settings of HA-Brew (cog at the top of the panel) press **Connect Stremio** and confirm the code on Stremio's page; HA-Brew never sees your password. Every TV then gets `sensor.<tv>_stremio_playback` and `image.<tv>_stremio_picture`. Whether it plays comes from the TV itself: a Samsung needs HA-Brew Messages (see 3.5), an LG needs Home Assistant's *LG webOS TV* integration. The title appears a few seconds after the start, right after another film up to 3 minutes later. Several TVs with one account may play different films: each keeps its own from the start until the end.
+
+**Position, pause, another time.** A TV with playback reporting or Stremio also gets `media_player.<tv>` with the title, the picture, the position and the length, so Home Assistant's media cards show a progress bar. In Nuvio and YouTube for Tizen you can click it to go to another time, and pause or play. Stremio only shows its position, counted from what it writes to your account about every 3 minutes, and takes no commands. The entity does not turn the TV on or off.
 
 ### 3.5 Messages on the TV screen
 
 Home Assistant can show a text on the TV, over whatever is on screen. HA-Brew brings its own small app for it, *HA-Brew Messages*, which runs in the background and shows messages in the TV's own notification banner.
 
 1. You need a Samsung certificate with the **Partner** privilege level ([3.3](#33-create-a-signing-certificate)). Only this app needs it, the others can keep theirs.
-2. In the panel: **TVs → Messages on the TV screen**, choose the certificate, tick **Install right away**. The app opens for a moment and closes again; that starts the service.
+2. In the panel under your TV: **Add an app → Messages on the screen**, choose the certificate, tick **Install right away**. The app opens for a moment and closes again; that starts the service.
 3. Press the message icon next to the app to send a test message.
 
 In automations:
@@ -176,7 +178,7 @@ data:
 
 There is also the entity `notify.<tv>_messages` for `notify.send_message`. The action fails when the TV is off, so check first that the TV is on. While the TV is on but the app does not answer (the TV restarts it now and then), Home Assistant keeps trying for about 20 seconds. The app listens on port 8195 and accepts messages only with a token that HA-Brew writes into the package.
 
-**Open an app when the TV turns on**: pencil icon next to *HA-Brew Messages* → **Open when the TV turns on**, or the entity `select.<tv>_app_opened_at_power_on`. Tick **Return to it when another app closes** (`switch.<tv>_return_to_power_on_app`) to see it also after leaving another app with the Back button. Handy for a launcher or a Home Assistant dashboard. The TV does it by itself; only for YouTube and for apps opened again from the background it needs Home Assistant running. If you have an automation for the same thing, turn it off once this works. The attributes `last_opened` and `last_detail` of the entity say how it went.
+**Open an app when the TV turns on**: settings of the TV (cog next to it in the panel) → **Open when the TV turns on**, or the entity `select.<tv>_app_opened_at_power_on`. Turn on **Return to it when another app closes** (`switch.<tv>_return_to_power_on_app`) to see it also after leaving another app with the Back button. Handy for a launcher or a Home Assistant dashboard. The TV does it by itself; only for YouTube and for apps opened again from the background it needs Home Assistant running. If you have an automation for the same thing, turn it off once this works. The attributes `last_opened` and `last_detail` of the entity say how it went.
 
 ---
 
@@ -220,12 +222,13 @@ If renewal fails or less than 7 days are left, a repair appears in Settings. If 
 
 **HA-Brew** in the sidebar (admins only):
 
-- **TVs**: each app with installed and available version. Install, update, reinstall, launch (▶), stop managing or uninstall from the TV. Apps installed some other way can be taken over with **Manage**.
+- **On top** is what waits for you: updates for all TVs with one button, apps that are gone from a TV (**Install again**), a Developer Mode or a certificate that ends soon. Otherwise it says that everything is up to date.
+- **TVs** next to each other: whether they are on, what is on the screen, a power button and your apps with a button to start them (▶). The power button needs local control on Samsung, and the LG webOS TV integration or a configured wake-up on LG.
+- **Click an app** for the rest: **Playback** and **Search** from Home Assistant, a fixed **version** (a GitHub release or the package installed before), what is new, settings of the app, its source and certificate, installing again, and at the bottom **Stop managing** and **Uninstall from the TV**.
+- **Add an app** and **Others on the TV** below the apps. An app installed some other way can be taken over with **Take over**.
+- **The cog next to a TV**: local control and wake-up, messages on the screen and the app that opens at power-on, certificates (expiry, which apps use them), Developer Mode on LG.
 - **Catalog**: Samsung: ~200 apps from the [Apps2Samsung catalog](https://github.com/Apps2Samsung/tizen-community-packages); LG: the [webOS Homebrew repository](https://repo.webosbrew.org). Search, categories, root filter, warnings (closed source, Partner certificate …). Downloads are checked against the catalog's SHA-256.
-- **Edit** (pencil): another certificate, GitHub repository or file pattern, the app's settings, or a fixed **version** (a GitHub release or the previously installed package). After changing the certificate or settings, install the app again.
-- **Update all** and **Restore missing apps** (e.g. after LG Developer Mode expired) install several apps one after another.
-- Click the available version to read what's new.
-- **Certificates** (Samsung): certificates per TV, expiry and which apps use them.
+- **The cog at the top**: the Stremio account, adding a TV or an AV receiver, and hiding HA-Brew in the sidebar for everybody (needs a recent Home Assistant). You then open it with **Visit** on the page of your TV (**Settings → Devices & services → HA-Brew**) or with the cog on the dashboard card. To hide it only for yourself, edit the sidebar in Home Assistant.
 
 ### Dashboard card
 
@@ -255,10 +258,11 @@ icons:                    # optional
 
 | App | What it needs |
 |---|---|
-| YouTube for Tizen | **Edit** (pencil) → **Search from Home Assistant**, then install it again |
-| Nuvio | **Report playback to Home Assistant** turned on and installed by HA-Brew 0.12.0b10 or newer |
+| YouTube for Tizen | click the app in the panel → **Search** → **Save and install** |
+| Nuvio | **Playback and search** turned on and installed by HA-Brew 0.12.0b10 or newer |
 | Internet (the browser of the TV) | nothing |
-| Stremio | it only opens; go to its search field with the remote and the text types itself |
+
+Stremio cannot be searched this way: it comes from the TV's store, so nothing can be added to it.
 
 In automations:
 
@@ -376,7 +380,7 @@ mode: single
 | Samsung: *cannot connect* | TV on? Developer Mode on? Host PC IP = Home Assistant's IP? Restart the TV after changing it. |
 | Samsung: the TV refuses an update (*author certificate*) | The app was installed with a different certificate. Upload that one, or use **Uninstall and install again** (deletes the app's data). |
 | *does not report the new version* | The TV accepted the package but kept the old version. Try again; if it repeats, uninstall the app and install it again. |
-| *needs its settings first* | Press the pencil next to the app and fill in its settings. |
+| *needs its settings first* | Click the app in the panel and fill in its settings. |
 | Samsung: nothing happens after the sign-in | The computer must reach Home Assistant at the address in the command. Port 4794 must be free (close Tizen Studio). |
 | *HA-Brew Messages does not answer* | TV on? After a power cut the service may need a minute or two. If it still does not answer, launch the app from the panel (▶) or install it again. |
 | LG: *authentication failed* | Developer Mode was reset. Switch Key Server on and enter the new passphrase when Home Assistant asks. |
@@ -397,7 +401,7 @@ mode: single
 - [x] App catalog and sidebar panel
 - [x] Samsung certificates from Home Assistant (Samsung account)
 - [x] LG webOS: SSH install, Developer Mode renewal, webOS Homebrew catalog
-- [x] Playback reporting for Nuvio with a picture of the film (Samsung and LG), the same for Stremio through your Stremio account, messages on the TV screen, an app at power-on (Samsung)
+- [x] Playback reporting for YouTube for Tizen, and for Nuvio with a picture of the film (Samsung and LG), the same for Stremio through your Stremio account, messages on the TV screen, an app at power-on (Samsung)
 - [ ] Local control of Samsung TVs without the cloud (experimental since 0.12.0b1)
 - [ ] Native `.tpk` packages
 - [x] App settings, version choice, restoring lost apps, dashboard card

@@ -4,6 +4,36 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.12.0b12] - 2027-01-02
+
+### Changed
+- **New panel.** What waits for you is at one place on top, for all TVs at once: updates, apps that are gone from a TV, a Developer Mode or a certificate that ends soon. TVs are next to each other and say whether they are on and what is on the screen. An app is one line; everything else about it is on its own page after a click.
+- Turning on *Playback* or *Search* of an app offers **Save and install**, so that the new installation is not forgotten.
+- HA-Brew Messages is not among the apps any more, unless it needs something. Messages and the app that opens at power-on are in the settings of the TV, together with local control, wake-up, certificates and Developer Mode. The tab *Certificates* is gone.
+- The Stremio account is in the settings of HA-Brew (cog at the top).
+- A TV that is off is no longer a warning.
+- A new app is offered with the certificate the other apps of the TV use.
+
+### Added
+- A power button for every TV that HA-Brew or Home Assistant can turn on and off.
+- Pages of the panel have addresses, so Back in the browser and on the phone works.
+
+## [0.12.0b11] - 2027-01-02
+
+### Added
+- **What YouTube plays (Samsung, *YouTube for Tizen*):** turn on **Report playback to Home Assistant** in the settings of the app and install it again. You get the same as for Nuvio: whether it plays, is paused or has ended (within about a second), the title and the channel, the picture, the last use of the remote, and in the player of the TV the position, with pausing and moving to another time. A video that stops loading counts as paused after 20 seconds, previews in the menus do not count. Tried with the real app in a browser on a computer, not on a TV yet.
+- **HA-Brew can be hidden in the sidebar**, for everybody: the cog at the top of the panel. Home Assistant remembers it. Needs a version of Home Assistant that can do this; older ones say so.
+- Ways to the panel without the sidebar: **Visit** on the page of the TV, a cog on the dashboard card *HA-Brew: TV apps* (administrators only), and **Learn more** on the repairs about certificates and Developer Mode.
+
+### Changed
+- Confirmed on a Samsung M70 (Tizen 9): searching in YouTube for Tizen, Nuvio and the browser of the TV.
+
+### Removed
+- Stremio from the search. It only opened and nothing was searched; going through its menu with keys would break with any change of the app. Starting it and reporting what it plays stay.
+
+### Fixed
+- The option *Search from Home Assistant* of YouTube for Tizen was called *Search apps…* in the panel.
+
 ## [0.12.0b10] - 2026-12-30
 
 ### Added

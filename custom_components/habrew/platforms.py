@@ -10,7 +10,15 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 
-from .const import CONF_PLATFORM, DOMAIN, PLATFORM_PLAYER, PLATFORM_RECEIVER, PLATFORM_TIZEN, PLATFORM_WEBOS
+from .const import (
+    CONF_PLATFORM,
+    DOMAIN,
+    PANEL_LINK,
+    PLATFORM_PLAYER,
+    PLATFORM_RECEIVER,
+    PLATFORM_TIZEN,
+    PLATFORM_WEBOS,
+)
 from .drivers.base import PackageMetadata
 from .drivers.tizen import TizenApp, inject_playback, read_wgt_metadata
 from .drivers.webos import WebosApp, inject_playback_ipk, read_ipk_metadata
@@ -98,6 +106,7 @@ def tv_device_fields(entry: Any) -> dict[str, Any]:
         "manufacturer": spec.manufacturer,
         "model": entry.data.get("model") or None,
         "sw_version": f"{spec.os_name} {version}" if version else None,
+        "configuration_url": PANEL_LINK,  # the way to the panel when it is hidden in the sidebar
     }
 
 

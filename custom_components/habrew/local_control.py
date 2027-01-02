@@ -769,7 +769,7 @@ class LocalControl:
             if key == "KEY_ENTER" and (self._text_lock.locked() or time.monotonic() - self._text_at < TYPING):
                 async with self._text_lock:  # after the text that is still on its way
                     self._text_at = float("-inf")
-                    if await self.async_keyboard_open():
+                    if await self._async_keyboard_open():
                         await self._async_key("KEY_RETURN", "pressAndRelease")  # closes it, the text stays
                         continue
             if not hold:
@@ -790,7 +790,7 @@ class LocalControl:
                 translation_placeholders={"error": refused},
             )
 
-    async def async_keyboard_open(self) -> bool:
+    async def _async_keyboard_open(self) -> bool:
         body = await self.async_command("get", KEYBOARD)
         return isinstance(body, dict) and body.get(f"{_TV}keyboardEventType") == "showKeyboard"
 
@@ -803,7 +803,7 @@ class LocalControl:
         async with self._text_lock:
             if self._text is None:  # somebody before us took it
                 return
-            is_open = time.monotonic() - self._text_at < STILL_OPEN or await self.async_keyboard_open()
+            is_open = time.monotonic() - self._text_at < STILL_OPEN or await self._async_keyboard_open()
             text, self._text = self._text, None
             if not is_open:
                 said, self._closed_at = time.monotonic() - self._closed_at < SAID_CLOSED, time.monotonic()

@@ -14,6 +14,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -64,6 +65,7 @@ from .const import (
     DEVMODE_WARN_HOURS,
     DOMAIN,
     MESSAGES_ICON_URL,
+    PANEL_LINK,
     PIN_LOCAL,
     PIN_TAG,
     PLATFORM_TIZEN,
@@ -99,7 +101,7 @@ from .drivers.tizen import (
     UserSettingsError,
     apply_settings,
     build_messages_app,
-    inject_search,
+    inject_youtube,
     messages_changelog,
     missing_settings,
     resign_wgt,
@@ -110,8 +112,7 @@ from .github import GitHubClient, GitHubError, ReleaseAsset
 from .local_control import LocalControl
 from .messages import TvMessages
 from .platforms import PlatformSpec, spec_for, tv_entries
-from .playback import PlaybackReceiver, playback_supported, playback_url
-from .search import search_supported
+from .playback import PlaybackReceiver, is_youtube, playback_supported, playback_url
 from .stremio import StremioWatch
 
 _LOGGER = logging.getLogger(__name__)
@@ -597,6 +598,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
                 DOMAIN,
                 issue_id,
                 is_fixable=False,
+                learn_more_url=PANEL_LINK,
                 severity=ir.IssueSeverity.ERROR if (hours is not None and hours < 72) else ir.IssueSeverity.WARNING,
                 translation_key="devmode_expiring",
                 translation_placeholders={
@@ -861,6 +863,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
                 DOMAIN,
                 issue_id,
                 is_fixable=False,
+                learn_more_url=PANEL_LINK,
                 severity=ir.IssueSeverity.ERROR if days < 0 else ir.IssueSeverity.WARNING,
                 translation_key="certificate_expired" if days < 0 else "certificate_expiring",
                 translation_placeholders={
@@ -1237,15 +1240,16 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
             if release.user_settings:
                 values = dict(self.config_entry.subentries[subentry_id].data.get(CONF_SETTINGS) or {})
                 package = await self.hass.async_add_executor_job(apply_settings, package, release.user_settings, values)
-            if self.config_entry.subentries[subentry_id].data.get(CONF_PLAYBACK) and playback_supported(
-                self, subentry_id
-            ):
-                url = playback_url(self.hass, self.playback_webhook(subentry_id))
+            options = self.config_entry.subentries[subentry_id].data
+            webhook_id, url = self.playback_webhook(subentry_id), None
+            if options.get(CONF_PLAYBACK) and playback_supported(self, subentry_id):
+                url = playback_url(self.hass, webhook_id)
+            if is_youtube(self, subentry_id):
+                if url or options.get(CONF_SEARCH):
+                    add = partial(inject_youtube, search=bool(options.get(CONF_SEARCH)), report_to=url)
+                    package = await self.hass.async_add_executor_job(add, package, webhook_id)
+            elif url:
                 package = await self.hass.async_add_executor_job(self.spec.inject_playback, package, url)
-            if self.config_entry.subentries[subentry_id].data.get(CONF_SEARCH) and search_supported(self, subentry_id):
-                package = await self.hass.async_add_executor_job(
-                    inject_search, package, self.playback_webhook(subentry_id)
-                )
         except UserSettingsError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
