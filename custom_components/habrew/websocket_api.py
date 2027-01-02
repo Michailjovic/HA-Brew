@@ -596,7 +596,9 @@ async def ws_app_update(hass: HomeAssistant, connection: websocket_api.ActiveCon
         connection.send_error(msg["id"], err.translation_key or "update_failed", str(err))
         return
     if unique_id != sub.unique_id and "catalog_key" in msg:
-        coordinator.forget_release(sub.subentry_id)  # before the change, which reloads the entry right away
+        coordinator.change_source(
+            sub.subentry_id, sub.unique_id or "", unique_id or ""
+        )  # before the change, which reloads the entry right away
     changed = hass.config_entries.async_update_subentry(
         entry, sub, data=data, title=(msg.get("name") or "").strip() or sub.title, unique_id=unique_id
     )

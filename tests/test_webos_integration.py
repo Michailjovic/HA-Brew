@@ -20,7 +20,7 @@ from custom_components.habrew.drivers.base import DeviceConnectError
 from custom_components.habrew.drivers.webos import WebosDevice, WebosDeviceInfo
 from custom_components.habrew.drivers.webos.devmode import DevModeError
 from custom_components.habrew.drivers.webos.ipk import ar_entries
-from custom_components.habrew.github import ReleaseAsset
+from custom_components.habrew.github import GitHubError, ReleaseAsset
 
 from .mock_webos import PASSPHRASE, SERIAL, MockWebosTv, make_ipk, make_key_pem
 
@@ -485,3 +485,65 @@ async def test_dates_of_packages() -> None:
     await client.async_dates(catalog)
     assert client.updated(hb) == "2026-04-18"
     assert len(asked) == len(catalog.entries) + 1
+
+
+async def test_switch_installs_clean(hass: HomeAssistant, lg, hass_ws_client, webos_tv: MockWebosTv) -> None:
+    """The app from the old source leaves the TV before the one from the new source comes."""
+    from custom_components.habrew.catalog import CatalogClient
+    from custom_components.habrew.drivers.webos import WebosDevice as Device
+
+    entry, *_, download = lg
+    webos_tv.apps["youtube.leanback.v4"] = {"id": "youtube.leanback.v4", "version": "0.5.3", "title": "YouTube AdFree"}
+    catalog = parse_webosbrew(webosbrew_listing(b"x"))
+    catalog.entries.update(parse_webosbrew(FORK, WEBOS_REPOSITORIES[0]).entries)
+    fork = next(k for k in catalog.entries if not k.startswith("webosbrew:"))
+    original = "webosbrew:youtube.leanback.v4"
+    client = await hass_ws_client(hass)
+    done: list[str] = []
+    uninstall, install = Device.uninstall, Device.install
+
+    async def _uninstall(self, *args):
+        done.append("uninstall")
+        await uninstall(self, *args)
+
+    async def _install(self, *args):
+        done.append("install")
+        await install(self, *args)
+
+    async def send(**msg):
+        await client.send_json_auto_id({"entry_id": entry.entry_id, **msg})
+        res = await client.receive_json()
+        await hass.async_block_till_done()
+        return res
+
+    with (
+        patch.object(CatalogClient, "get", AsyncMock(return_value=catalog)),
+        patch.object(Device, "uninstall", _uninstall),
+        patch.object(Device, "install", _install),
+    ):
+        sid = (await send(type="habrew/app/add", source="catalog", catalog_key=original))["result"]["subentry_id"]
+
+        # there and back without installing: nothing to clean up
+        await send(type="habrew/app/update", subentry_id=sid, catalog_key=fork)
+        assert entry.runtime_data.replacing == {sid: f"catalog|{original}"}
+        assert entry.runtime_data.update_available(sid)
+        await send(type="habrew/app/update", subentry_id=sid, catalog_key=original)
+        assert entry.runtime_data.replacing == {}
+
+        await send(type="habrew/app/update", subentry_id=sid, catalog_key=fork)
+        # the package cannot be had: the app that works stays on the TV
+        download.side_effect = GitHubError("gone")
+        assert not (await send(type="habrew/app/install", subentry_id=sid))["success"]
+        assert done == [] and "youtube.leanback.v4" in webos_tv.apps
+
+        download.side_effect = None
+        download.return_value = make_ipk("youtube.leanback.v4", "0.8.6", "YouTube AdFree")
+        res = await send(type="habrew/app/install", subentry_id=sid)
+        assert res["success"], res
+        assert done == ["uninstall", "install"]
+        assert webos_tv.apps["youtube.leanback.v4"]["version"] == "0.8.6"
+        assert entry.runtime_data.replacing == {}
+
+        # from now on it is an ordinary app: updates keep its data
+        assert (await send(type="habrew/app/install", subentry_id=sid))["success"]
+        assert done == ["uninstall", "install", "install"]

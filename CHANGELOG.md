@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.12.0b15] - 2027-01-02
+
+### Changed
+- **Switch to this one** no longer installs the new app over the old one. The old one is uninstalled from the TV first, as soon as the new package is ready, and the new one is installed clean. You sign in and set the app up again; entities, playback reports and other settings in Home Assistant stay.
+- The descriptions of both *YouTube AdFree* say that LG's own YouTube has to be uninstalled first.
+
 ## [0.12.0b14] - 2027-01-02
 
 ### Added

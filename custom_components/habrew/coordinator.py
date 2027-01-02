@@ -255,6 +255,8 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
         # what HA-Brew installed last, by subentry id: {"url": release url, "version": its version,
         # "tv_version": version the TV reported afterwards}
         self.installed_releases: dict[str, dict[str, str]] = {}
+        # apps that come from somewhere else now -> the source of the one still on the TV, to be uninstalled first
+        self.replacing: dict[str, str] = {}
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
         self._cache_dir = certificates.cache_dir(hass, entry.entry_id)
         self.tv_lock = asyncio.Lock()
@@ -343,9 +345,16 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
             return None
         return self.installed_version(subentry_id) if self._is_done(subentry_id) else release.version
 
-    def forget_release(self, subentry_id: str) -> None:
-        """The app gets its versions from somewhere else from now on."""
+    def change_source(self, subentry_id: str, old: str, new: str) -> None:
+        """The app gets its versions from somewhere else from now on.
+
+        Forks installed over each other were reported to misbehave, so the one on the TV goes first.
+        """
         self.data.releases.pop(subentry_id, None)
+        if self.replacing.get(subentry_id) == new:
+            del self.replacing[subentry_id]  # back before anything was installed
+        else:
+            self.replacing.setdefault(subentry_id, old)
         self._save()
 
     def playback_webhook(self, subentry_id: str) -> str:
@@ -442,6 +451,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
             devmode = DevModeInfo(**{k: v for k, v in dm.items() if k in {f.name for f in fields(DevModeInfo)}})
             self._devmode_token = stored.get("devmode_token")
         self.installed_releases = {k: v for k, v in (stored.get("installed") or {}).items() if k in self.app_subentries}
+        self.replacing = {k: v for k, v in (stored.get("replacing") or {}).items() if k in self.app_subentries}
         self._playback_webhooks = {k: v for k, v in stored.get("playback", {}).items() if k in self.app_subentries}
         self._messages_token = stored.get("messages_token") or ""
         power_on_app = stored.get("power_on_app")
@@ -466,6 +476,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
             "apps": {k: asdict(v) for k, v in self.data.apps.items()},
             "releases": {k: asdict(v) for k, v in self.data.releases.items()},
             "installed": self.installed_releases,
+            "replacing": self.replacing,
             "seen": sorted(self.seen),
             "playback": self._playback_webhooks,
             "messages_token": self._messages_token,
@@ -1166,7 +1177,7 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
         installed, latest = self.installed_version(subentry_id), self.latest_version(subentry_id)
         if not installed or not latest or installed == latest:
             return False
-        if self.is_pinned(subentry_id):
+        if self.is_pinned(subentry_id) or subentry_id in self.replacing:
             return True
         try:
             return AwesomeVersion(latest) > AwesomeVersion(installed)
@@ -1284,6 +1295,13 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
                     translation_placeholders={"error": str(err)},
                 ) from err
         report(10)
+        if subentry_id in self.replacing:  # only now, with the new package ready
+            await self.async_refresh_tv()
+            if old := self.installed_app(subentry_id):
+                await self._uninstall(old.app_id)
+            if self.data.reachable:
+                self.replacing.pop(subentry_id, None)
+                self._save()
 
         def on_progress(stage: str, pct: int) -> None:
             report(10 + pct * 70 // 100 if stage == "upload" else 80 + pct * 19 // 100)
