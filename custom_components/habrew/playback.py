@@ -28,7 +28,7 @@ from homeassistant.helpers.network import NoURLAvailableError
 from homeassistant.util import dt as dt_util
 
 from .artwork import Artwork, ArtworkFinder
-from .const import CONF_PLAYBACK, DOMAIN, PLAYBACK_PACKAGES, PLAYBACK_TIMEOUT, YOUTUBE_PACKAGES
+from .const import CONF_PLAYBACK, DOMAIN, PLAYBACK_PACKAGES, PLAYBACK_TIMEOUT, SEARCH_PACKAGES, YOUTUBE_PACKAGES
 from .samsung_login import base_url
 
 if TYPE_CHECKING:
@@ -203,9 +203,9 @@ class PlaybackReceiver:
         app.poster = _url(report.get("poster"))
         if (app.title, app.detail, app.poster) != before:
             app.artwork = None
-            if app.title and not is_youtube(self.coordinator, sid):
+            if app.title:
                 self.coordinator.config_entry.async_create_background_task(
-                    self.hass, self._async_find_artwork(app), f"{DOMAIN} artwork"
+                    self.hass, self._async_find_artwork(app, is_youtube(self.coordinator, sid)), f"{DOMAIN} artwork"
                 )
         age = report.get("key_age")
         if isinstance(age, (int, float)) and not isinstance(age, bool) and 0 <= age <= MAX_KEY_AGE:
@@ -293,9 +293,12 @@ class PlaybackReceiver:
                 del self._searches[sid]
         return True
 
-    async def _async_find_artwork(self, app: Playback) -> None:
+    async def _async_find_artwork(self, app: Playback, youtube: bool) -> None:
         asked = (app.title, app.detail, app.poster)
-        artwork = await self._finder.async_find(app.title or "", app.detail, app.poster)
+        if youtube:
+            artwork = await self._finder.async_youtube(app.poster)
+        else:
+            artwork = await self._finder.async_find(app.title or "", app.detail, app.poster)
         if artwork is not None and (app.title, app.detail, app.poster) == asked:
             app.artwork = artwork
             self._notify()
@@ -364,9 +367,15 @@ class PlaybackReceiver:
 
 
 def is_youtube(coordinator: HabrewCoordinator, subentry_id: str) -> bool:
-    """YouTube for Tizen: searching and playback reports are added to it in its own way."""
+    """An app that shows YouTube's own page; playback reports are added to it in its own way."""
     release = coordinator.data.releases.get(subentry_id)
     return release is not None and release.package_id in YOUTUBE_PACKAGES
+
+
+def search_supported(coordinator: HabrewCoordinator, subentry_id: str) -> bool:
+    """Whether searching can be added to the app when it is installed (YouTube for Tizen)."""
+    release = coordinator.data.releases.get(subentry_id)
+    return release is not None and release.package_id in SEARCH_PACKAGES
 
 
 def playback_supported(coordinator: HabrewCoordinator, subentry_id: str) -> bool:

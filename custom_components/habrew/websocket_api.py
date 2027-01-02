@@ -48,7 +48,7 @@ from .coordinator import KEEP, HabrewConfigEntry, HabrewCoordinator, get_catalog
 from .drivers.tizen import UserSettingsError, validate_settings
 from .github import GitHubError, NoMatchingAsset
 from .platforms import SPECS, is_tv, spec_for, tv_entries
-from .playback import is_youtube, playback_supported
+from .playback import is_youtube, playback_supported, search_supported
 from .presets import preset_for_package
 from .stremio import StremioError, get_account, missing, webos_entity
 
@@ -238,8 +238,9 @@ def _serialize_entry(hass: HomeAssistant, entry: HabrewConfigEntry, catalog: Cat
                 "pin": sub.data.get(CONF_PIN),
                 "playback": bool(sub.data.get(CONF_PLAYBACK)),
                 "playback_supported": bool(coordinator and playback_supported(coordinator, sid)),
+                "youtube": bool(coordinator and is_youtube(coordinator, sid)),
                 "search": bool(sub.data.get(CONF_SEARCH)),
-                "search_supported": bool(coordinator and is_youtube(coordinator, sid)),
+                "search_supported": bool(coordinator and search_supported(coordinator, sid)),
                 "power_on_app": coordinator.power_on_app
                 if coordinator and sub.data.get(CONF_SOURCE) == SOURCE_MESSAGES
                 else None,
@@ -529,7 +530,7 @@ async def ws_app_update(hass: HomeAssistant, connection: websocket_api.ActiveCon
         if "search" in msg:
             data.pop(CONF_SEARCH, None)
             if msg["search"]:
-                if not is_youtube(coordinator, sub.subentry_id):
+                if not search_supported(coordinator, sub.subentry_id):
                     raise _InputError("search_unsupported", "Searching cannot be added to this app")
                 data[CONF_SEARCH] = True
         if {"power_on_app", "return_to_app"} & msg.keys():

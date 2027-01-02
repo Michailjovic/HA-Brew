@@ -12,6 +12,7 @@ from custom_components.habrew.drivers.webos import (
     WebosDevice,
     fetch_key,
     inject_playback_ipk,
+    inject_youtube_ipk,
     load_key,
     parse_remaining,
     read_ipk_metadata,
@@ -58,6 +59,21 @@ def test_inject_playback() -> None:
     assert before.pop(f"{app}index.html") == page and after == before
     with pytest.raises(ValueError, match="<head>"):
         inject_playback_ipk(make_ipk(), "http://x")
+
+
+def test_inject_youtube() -> None:
+    url = "http://192.168.1.2/api/webhook/abc"
+    original = make_ipk("youtube.leanback.v4", "0.8.6", "YouTube AdFree", user_script=b"own();")
+    package = inject_youtube_ipk(original, url)
+    assert read_ipk_metadata(package) == read_ipk_metadata(original)
+    [data] = [content for name, _, content in ar_entries(package) if name == "data.tar.gz"]
+    with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+        app = "./usr/palm/applications/youtube.leanback.v4/"
+        script = tar.extractfile(f"{app}webOSUserScripts/userScript.js").read().decode()
+        assert tar.extractfile(f"{app}index.html").read() == b"<html></html>"
+    assert script.index("habrewSource") < script.index(f'var URL = "{url}";') < script.index("own();")
+    with pytest.raises(ValueError, match=r"userScript\.js"):
+        inject_youtube_ipk(make_ipk(), url)
 
 
 def test_read_ipk_metadata() -> None:

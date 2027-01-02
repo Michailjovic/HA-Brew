@@ -1331,7 +1331,7 @@ class HaBrewPanel extends HTMLElement {
 
   _linkSection(tv, a) {
     const options = [
-      a.playback_supported && ["playback", a.search_supported ? "link_youtube" : tv.platform === "tizen" ? "link_nuvio" : "link_playback"],
+      a.playback_supported && ["playback", a.youtube ? "link_youtube" : tv.platform === "tizen" ? "link_nuvio" : "link_playback"],
       a.search_supported && ["search", "link_search"],
     ].filter(Boolean);
     if (!options.length) return "";

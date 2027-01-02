@@ -17,6 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from custom_components.habrew import playback, search
+from custom_components.habrew.artwork import Artwork
 from custom_components.habrew.drivers.tizen import inject_youtube, youtube
 
 from .test_local_control import SCREEN, TV, FakeTv, fake, pair  # noqa: F401  (fixture)
@@ -166,7 +167,10 @@ async def test_youtube(
 
     app = web.Application()
     port = unused_tcp_port_factory()
-    with patch.object(playback, "YOUTUBE_PACKAGES", ("NuvioTV001",)), patch.object(youtube, "PORT", port):
+    with (
+        patch.multiple(playback, YOUTUBE_PACKAGES=("NuvioTV001",), SEARCH_PACKAGES=("NuvioTV001",)),
+        patch.object(youtube, "PORT", port),
+    ):
         assert (await option(hass, ws, entry, search=True))["success"]
         await until(lambda: entry.runtime_data.local.connected)
         assert sources(hass) == [("Nuvio TV", "youtube"), ("Internet", "browser")]
@@ -227,7 +231,7 @@ async def test_youtube_playback(
     entry, _ = setup
     await pair(hass, entry, fake)
     await hass.config.async_update(internal_url="http://192.168.1.2:8123")
-    with patch.object(playback, "YOUTUBE_PACKAGES", ("NuvioTV001",)):
+    with patch.multiple(playback, YOUTUBE_PACKAGES=("NuvioTV001",), SEARCH_PACKAGES=("NuvioTV001",)):
         assert (await option(hass, await hass_ws_client(hass), entry, playback=True))["success"]
         coordinator = entry.runtime_data
         assert sources(hass) == [("Internet", "browser")]  # searching is another switch
@@ -250,7 +254,12 @@ async def test_youtube_playback(
         await until(lambda: coordinator.local.app_id == APP)
         picture = "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg"
         video = {"state": "playing", "title": "Video", "detail": "Channel", "poster": picture}
-        with patch.object(coordinator.playback._finder, "async_find") as find:
+        wide = Artwork(None, "https://i.ytimg.com/vi/jNQXAC9IVRw/hq720.jpg", None)
+        finder = coordinator.playback._finder
+        with (
+            patch.object(finder, "async_find") as find,
+            patch.object(finder, "async_youtube", AsyncMock(return_value=wide)),
+        ):
             await http.post(webhook, json={**video, "position": 5, "duration": 600})
             await hass.async_block_till_done()
         find.assert_not_called()  # it is no film
@@ -258,13 +267,17 @@ async def test_youtube_playback(
         assert (state.state, state.attributes["media_title"]) == ("playing", "Video")
         assert (state.attributes["media_content_type"], state.attributes["media_duration"]) == ("video", 600)
         sensor = "sensor.m70_nuvio_tv_playback"
-        assert hass.states.get(sensor).state == "playing" and hass.states.get(sensor).attributes["poster"] == picture
+        shown = hass.states.get(sensor)
+        assert shown.state == "playing" and shown.attributes["poster"] == picture
+        assert shown.attributes["backdrop"] == wide.backdrop and shown.attributes["imdb_id"] is None
 
         # left without a word from the page
         show(fake, "org.tizen.other")
         await until(lambda: hass.states.get(sensor).state == "off")
         assert hass.states.get(sensor).attributes["closed_by"] == "not_running"
-        await http.post(webhook, json=video)  # it was only covered
+        with patch.object(finder, "async_youtube", AsyncMock(return_value=wide)):
+            await http.post(webhook, json=video)  # it was only covered
+            await hass.async_block_till_done()
         assert hass.states.get(sensor).state == "playing"
 
 

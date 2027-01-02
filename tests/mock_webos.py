@@ -52,6 +52,7 @@ def make_ipk(
     version: str = "1.4.4",
     title: str = "Nuvio TV",
     page: bytes = b"<html></html>",
+    user_script: bytes | None = None,
 ) -> bytes:
     control = _tar_gz({"./control": f"Package: {app_id}\nVersion: {version}\nArchitecture: all\n".encode()})
     appinfo = json.dumps({"id": app_id, "version": version, "title": title, "type": "web"}).encode()
@@ -60,6 +61,9 @@ def make_ipk(
             f"./usr/palm/applications/{app_id}/index.html": page,
             f"./usr/palm/applications/{app_id}/appinfo.json": appinfo,
             f"./usr/palm/services/{app_id}.service/services.json": b"{}",
+            **(
+                {f"./usr/palm/applications/{app_id}/webOSUserScripts/userScript.js": user_script} if user_script else {}
+            ),
         }
     )
     return _ar({"debian-binary": b"2.0\n", "control.tar.gz": control, "data.tar.gz": data})

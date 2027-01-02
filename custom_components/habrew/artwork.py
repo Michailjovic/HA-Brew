@@ -24,10 +24,12 @@ SEARCH = "https://v3-cinemeta.strem.io/catalog/{kind}/top/search={title}.json"
 META = "https://v3-cinemeta.strem.io/meta/{kind}/{imdb_id}.json"
 BACKDROP = "https://images.metahub.space/background/medium/{imdb_id}/img"
 POSTER = "https://images.metahub.space/poster/medium/{imdb_id}/img"
+YOUTUBE = "https://i.ytimg.com/vi/{video}/{name}.jpg"
 MAX_CACHE = 100
 MAX_COMPARED = 5  # films whose length is looked up when the year is not known
 LENGTH_TOLERANCE = 8  # minutes; PAL versions are 4 % shorter
 
+_YOUTUBE_RX = re.compile(r"https://i\.ytimg\.com/vi/([\w-]{11})/")
 _METAHUB_RX = re.compile(r"^https://[^/]*metahub\.space/.*?/(tt\d{5,10})(?:/|$)")
 _IMDB_RX = re.compile(r"tt\d{5,10}")
 _EPISODE_RX = re.compile(r"S\d+:E\d+")
@@ -37,11 +39,11 @@ _LENGTH_RX = re.compile(r"(?:(?P<hours>\d+) ?h)? ?(?:(?P<minutes>\d+) ?m)?")  # 
 
 @dataclass(frozen=True)
 class Artwork:
-    """Pictures of one film or series."""
+    """Pictures of one film, series or video."""
 
-    imdb_id: str
+    imdb_id: str | None
     backdrop: str | None  # 16:9; rare films have only a poster
-    poster: str
+    poster: str | None
 
 
 class ArtworkFinder:
@@ -72,6 +74,26 @@ class ArtworkFinder:
         self._details[key] = detail
         return detail
 
+    async def async_youtube(self, poster: str | None) -> Artwork | None:
+        """The largest wide picture of a video. The one every video has is 4:3 with black bars, or small."""
+        if (match := _YOUTUBE_RX.match(poster or "")) is None:
+            return None
+        key = ("youtube", match.group(1), None)
+        if key in self._cache:
+            return self._cache[key]
+        session = async_get_clientsession(self._hass)
+        found = YOUTUBE.format(video=match.group(1), name="mqdefault")
+        try:
+            for name in ("maxresdefault", "hq720"):
+                url = YOUTUBE.format(video=match.group(1), name=name)
+                async with session.head(url, timeout=TIMEOUT) as response:
+                    if response.status == 200:
+                        found = url
+                        break
+        except (aiohttp.ClientError, TimeoutError) as err:
+            _LOGGER.debug("No larger picture of a video: %s", err)
+        return self._remember(key, Artwork(None, found, None))
+
     async def async_find(
         self,
         title: str,
@@ -98,6 +120,9 @@ class ArtworkFinder:
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             _LOGGER.debug("No picture for %s: %s", title, err)
             return None  # not remembered: tried again when the film is played next time
+        return self._remember(key, artwork)
+
+    def _remember(self, key: tuple[str, str, str | None], artwork: Artwork | None) -> Artwork | None:
         if len(self._cache) >= MAX_CACHE:
             self._cache.pop(next(iter(self._cache)))
         self._cache[key] = artwork

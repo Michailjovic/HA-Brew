@@ -151,11 +151,13 @@ Samsung TVs also get `sensor.<tv>_active_app`: the name of the HA-Brew app that 
 
 **What is Nuvio playing?** TVs do not report it. For Nuvio (Samsung and LG), HA-Brew can add a small script to the package: click Nuvio in the panel, turn on **Playback** and press **Save and install**. You get `sensor.<tv>_nuvio_tv_playback` (off / idle / playing / paused, attributes `title` and `detail`), `sensor.<tv>_nuvio_tv_last_remote_use` and `image.<tv>_nuvio_tv_picture`, a wide picture (16:9) of the film or series for your dashboard. The script sends the state, the title, the position and the time of the last key press to your Home Assistant in the local network, never which key it was. To find the picture, Home Assistant asks Cinemeta and metahub, the public servers of Stremio, for the film; nothing else is sent there. The TV must reach Home Assistant at its local address (*Settings → System → Network*).
 
-**What is YouTube playing?** *YouTube for Tizen* (Samsung) has the same switch. `sensor.<tv>_youtube_for_tizen_playback` is *playing*, *paused*, *idle* (menus, or the video has ended) or *off*. Shorts count as playing, previews in the menus do not. An advert has no position.
+**What is YouTube playing?** *YouTube for Tizen* (Samsung) and *YouTube AdFree* or *YouTube Foxtended* (LG) have the same switch. `sensor.<tv>_<app>_playback` is *playing*, *paused*, *idle* (menus, or the video has ended) or *off*. Shorts count as playing, previews in the menus do not. An advert has no position.
+
+On LG you can also use the fork of *YouTube AdFree* by [NicholasBly](https://github.com/NicholasBly/youtube-webos), which is developed more actively: **Add an app → Add from GitHub**, repository `NicholasBly/youtube-webos`, file `_webOS22\+\.ipk$` (TVs from 2022 on). It replaces the one by webosbrew, a TV can hold only one of them.
 
 **What is Stremio playing?** Stremio comes from the TV's store, so no script can be added to it. Instead HA-Brew reads the library of your Stremio account, where Stremio notes what you are watching. In the settings of HA-Brew (cog at the top of the panel) press **Connect Stremio** and confirm the code on Stremio's page; HA-Brew never sees your password. Every TV then gets `sensor.<tv>_stremio_playback` and `image.<tv>_stremio_picture`. Whether it plays comes from the TV itself: a Samsung needs HA-Brew Messages (see 3.5), an LG needs Home Assistant's *LG webOS TV* integration. The title appears a few seconds after the start, right after another film up to 3 minutes later. Several TVs with one account may play different films: each keeps its own from the start until the end.
 
-**Position, pause, another time.** A TV with playback reporting or Stremio also gets `media_player.<tv>` with the title, the picture, the position and the length, so Home Assistant's media cards show a progress bar. In Nuvio and YouTube for Tizen you can click it to go to another time, and pause or play. Stremio only shows its position, counted from what it writes to your account about every 3 minutes, and takes no commands. The entity does not turn the TV on or off.
+**Position, pause, another time.** A TV with playback reporting or Stremio also gets `media_player.<tv>` with the title, the picture, the position and the length, so Home Assistant's media cards show a progress bar. In Nuvio and YouTube you can click it to go to another time, and pause or play. Stremio only shows its position, counted from what it writes to your account about every 3 minutes, and takes no commands. The entity does not turn the TV on or off.
 
 ### 3.5 Messages on the TV screen
 
@@ -401,7 +403,7 @@ mode: single
 - [x] App catalog and sidebar panel
 - [x] Samsung certificates from Home Assistant (Samsung account)
 - [x] LG webOS: SSH install, Developer Mode renewal, webOS Homebrew catalog
-- [x] Playback reporting for YouTube for Tizen, and for Nuvio with a picture of the film (Samsung and LG), the same for Stremio through your Stremio account, messages on the TV screen, an app at power-on (Samsung)
+- [x] Playback reporting for YouTube (Samsung and LG), and for Nuvio with a picture of the film (Samsung and LG), the same for Stremio through your Stremio account, messages on the TV screen, an app at power-on (Samsung)
 - [ ] Local control of Samsung TVs without the cloud (experimental since 0.12.0b1)
 - [ ] Native `.tpk` packages
 - [x] App settings, version choice, restoring lost apps, dashboard card

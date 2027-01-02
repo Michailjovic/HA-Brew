@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.12.0b13] - 2027-01-02
+
+### Added
+- **What YouTube plays on LG TVs**, too: turn on **Playback** in the settings of the app and install it again. For *YouTube AdFree*, both the one by webosbrew and the one by NicholasBly, and *YouTube Foxtended*. Same as on Samsung: playing, paused, ended, title, picture, position, pausing and moving to another time. Tried with the three real apps in a browser on a computer, **not on a TV yet**.
+- Pictures of YouTube videos are wide (16:9) and large, without black bars.
+
+### Changed
+- YouTube on a Samsung M70 (Tizen 9): playback reports, the end of a video and leaving the app confirmed on the TV.
+
 ## [0.12.0b12] - 2027-01-02
 
 ### Changed

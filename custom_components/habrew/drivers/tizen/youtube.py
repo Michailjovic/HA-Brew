@@ -28,13 +28,18 @@ def _script(name: str) -> str:
     return Path(__file__).with_name(name).read_text(encoding="utf-8")
 
 
+def player_script(url: str) -> bytes:
+    """Reports what YouTube's page plays to ``url``."""
+    return _script("habrew-youtube-player.js").encode() + playback_script(url)
+
+
 def inject_youtube(wgt: bytes, key: str, *, search: bool, report_to: str | None) -> bytes:
     """Return the package with the search and/or the playback reports. ValueError = the package looks different."""
     page = ""
     if search:
         page += _script("habrew-youtube-page.js")
     if report_to:
-        page += _script("habrew-youtube-player.js") + playback_script(f"/__habrew/{key}/report").decode()
+        page += player_script(f"/__habrew/{key}/report").decode()
     additions = {SERVICE: _script("habrew-youtube-service.js").replace(URL, json.dumps(report_to or "")), PAGE: page}
     out = io.BytesIO()
     with (

@@ -23,7 +23,7 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.habrew.artwork import BACKDROP, POSTER, SEARCH, ArtworkFinder
+from custom_components.habrew.artwork import BACKDROP, POSTER, SEARCH, YOUTUBE, ArtworkFinder
 from custom_components.habrew.drivers.base import DeviceConnectError
 from custom_components.habrew.drivers.tizen import inject_playback, playback
 from custom_components.habrew.drivers.tizen.rest import AppStatus
@@ -243,6 +243,19 @@ async def test_picture(
     receiver.async_report("app1", {"state": "off", "closed_by": "exit"})
     assert hass.states.get(picture).state == "unknown"
     assert hass.states.get(PLAYBACK).attributes["backdrop"] is None
+
+
+async def test_youtube_picture(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    finder = ArtworkFinder(hass)
+    sizes = {"jNQXAC9IVRw": {"maxresdefault": 404, "hq720": 200}, "aqz-KE-bpKQ": {"maxresdefault": 404, "hq720": 404}}
+    for video, answers in sizes.items():
+        for name, status in answers.items():
+            aioclient_mock.head(YOUTUBE.format(video=video, name=name), status=status)
+    for video, name in (("jNQXAC9IVRw", "hq720"), ("aqz-KE-bpKQ", "mqdefault"), ("jNQXAC9IVRw", "hq720")):
+        artwork = await finder.async_youtube(f"https://i.ytimg.com/vi/{video}/hqdefault.jpg")
+        assert artwork.backdrop == YOUTUBE.format(video=video, name=name)
+    assert aioclient_mock.call_count == 4  # remembered
+    assert await finder.async_youtube("https://example.com/x.jpg") is None
 
 
 async def test_artwork_finder(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:

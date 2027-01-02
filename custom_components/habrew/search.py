@@ -25,7 +25,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .const import CONF_SEARCH, DOMAIN
 from .drivers.tizen.youtube import search_url
 from .local_control import TYPING
-from .playback import SEARCH_PATIENCE, is_youtube
+from .playback import SEARCH_PATIENCE, search_supported
 
 if TYPE_CHECKING:
     from .coordinator import HabrewCoordinator
@@ -66,7 +66,7 @@ class TvSearch:
                 continue
             release = coordinator.data.releases.get(sid)
             picture = release.icon if release and release.icon else None
-            if is_youtube(coordinator, sid):
+            if search_supported(coordinator, sid):
                 if sub.data.get(CONF_SEARCH):
                     found.append(Target(YOUTUBE, sub.title, app_id, sid, picture))
             elif sid in coordinator.playback.apps:

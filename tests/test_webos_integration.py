@@ -257,7 +257,10 @@ async def test_playback(hass: HomeAssistant, lg, webos_tv: MockWebosTv, hass_ws_
     assert f"/api/webhook/{webhook_id}" in gzip.decompress(data).decode(errors="replace")
 
     http = await hass_client_no_auth()
-    response = await http.post(f"/api/webhook/{webhook_id}", data='{"state": "idle"}')
+    # the page of YouTube comes from another address and has to be able to read the answer
+    origin = {"Origin": "https://www.youtube.com"}
+    response = await http.post(f"/api/webhook/{webhook_id}", data='{"state": "idle"}', headers=origin)
+    assert response.headers["Access-Control-Allow-Origin"] in ("*", origin["Origin"])
     assert response.status == 200
     await hass.async_block_till_done()
     assert hass.states.get("sensor.lg_nuvio_tv_playback").state == "idle"

@@ -106,7 +106,7 @@ from .drivers.tizen import (
     missing_settings,
     resign_wgt,
 )
-from .drivers.webos import DevModeError, WebosDevice, check_session, reset_session
+from .drivers.webos import DevModeError, WebosDevice, check_session, inject_youtube_ipk, reset_session
 from .drivers.wol import send_magic_packet
 from .github import GitHubClient, GitHubError, ReleaseAsset
 from .local_control import LocalControl
@@ -1244,12 +1244,13 @@ class HabrewCoordinator(DataUpdateCoordinator[HabrewData]):
             webhook_id, url = self.playback_webhook(subentry_id), None
             if options.get(CONF_PLAYBACK) and playback_supported(self, subentry_id):
                 url = playback_url(self.hass, webhook_id)
-            if is_youtube(self, subentry_id):
+            if is_youtube(self, subentry_id) and not self.is_webos:
                 if url or options.get(CONF_SEARCH):
                     add = partial(inject_youtube, search=bool(options.get(CONF_SEARCH)), report_to=url)
                     package = await self.hass.async_add_executor_job(add, package, webhook_id)
             elif url:
-                package = await self.hass.async_add_executor_job(self.spec.inject_playback, package, url)
+                inject = inject_youtube_ipk if is_youtube(self, subentry_id) else self.spec.inject_playback
+                package = await self.hass.async_add_executor_job(inject, package, url)
         except UserSettingsError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
